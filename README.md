@@ -6,7 +6,7 @@ Claude Code 插件市场（plugin marketplace），存放自研插件。
 
 ```bash
 claude plugin marketplace add dp9u0/claude-code-plugins
-claude plugin install <plugin-name>@dp9u0-plugins
+claude plugin install <plugin-name>@guodp-marketplace
 ```
 
 ## 结构
