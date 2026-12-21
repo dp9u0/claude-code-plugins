@@ -1,6 +1,6 @@
 {
   "name": "prompt-rewrite",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Rewrite your prompt draft via rw1/rw2 tail markers before it is sent; rwu restores the previous draft.",
   "license": "MIT",
   "author": { "name": "dp9u0" },
@@ -16,7 +16,7 @@
     "timeoutMs": {
       "type": "number",
       "title": "Timeout (ms)",
-      "default": 60000,
+      "default": 90000,
       "description": "Hard timeout in milliseconds for the rewrite model call"
     },
     "sensitivePatterns": {

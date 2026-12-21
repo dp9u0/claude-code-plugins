@@ -25,15 +25,17 @@ interface Config {
 }
 
 const REWRITE_MODEL = 'haiku'
+const REWRITE_EFFORT = 'low'
 
 let controller: AbortController | null = null
 let canceled = false
 let watching = false
 let dirty = false
 let activeRaw = ''
+let startedAt = 0
 let config: Config = {
   style: 'clear',
-  timeoutMs: 20000,
+  timeoutMs: 90000,
   sensitivePatterns: '',
 }
 
@@ -143,6 +145,7 @@ async function startRewrite(
   watching = true
   activeRaw = raw
   controller = new AbortController()
+  startedAt = await $.clock.now()
   await update($, pendingDraft, () => ({ text: draft.text, tier: draft.tier }))
   $.ui.toast(`rw${draft.tier} · rewriting`, { place: 'bar', key: BAR_KEY })
   try {
@@ -178,6 +181,7 @@ async function runRewrite(
     result = await $.model.complete(
       {
         model: REWRITE_MODEL,
+        effort: REWRITE_EFFORT,
         system: makeSystemPrompt(draft.tier, config.style),
         prompt,
         maxTokens: 4096,
@@ -229,6 +233,8 @@ async function runRewrite(
     $.ui.toast('No rewrite needed, passed as-is')
     return
   }
+  const seconds = ((await $.clock.now()) - startedAt) / 1000
+  $.ui.toast(`rw${draft.tier} done in ${seconds.toFixed(1)}s`)
   await push($, {
     original: draft.text,
     rewritten: finalText,
