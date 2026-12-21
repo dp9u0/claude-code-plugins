@@ -1,12 +1,12 @@
-# claude-code-modes
+# claude-code-plugins
 
-Claude Code 插件市场（plugin marketplace），存放自研的 modes 插件。
+Claude Code 插件市场（plugin marketplace），存放自研插件。
 
 ## 安装
 
 ```bash
-claude plugin marketplace add dp9u0/claude-code-modes
-claude plugin install <plugin-name>@dp9u0-modes
+claude plugin marketplace add dp9u0/claude-code-plugins
+claude plugin install <plugin-name>@dp9u0-plugins
 ```
 
 ## 结构
