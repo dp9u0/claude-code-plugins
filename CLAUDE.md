@@ -1,6 +1,6 @@
 # claude-code-plugins
 
-插件市场仓库（market 名 guodp-marketplace，清单在 .claude-plugin/marketplace.json）。新插件放 plugins/<name>/，每个插件自带 .claude-plugin/plugin.json；marketplace.json 条目的 name 必须与该插件 plugin.json 的 name 完全一致，否则安装时报 Plugin not found。marketplace.json 的条目 source 用相对路径，安装后插件从仓库目录实时读取，改代码只需 /reload-plugins。
+插件市场仓库（market 名 cc-plugins，清单在 .claude-plugin/marketplace.json）。新插件放 plugins/<name>/，每个插件自带 .claude-plugin/plugin.json；marketplace.json 条目的 name 必须与该插件 plugin.json 的 name 完全一致，否则安装时报 Plugin not found。marketplace.json 的条目 source 用相对路径，安装后插件从仓库目录实时读取，改代码只需 /reload-plugins。
 
 ## 版本号规则
 
