@@ -1,0 +1,301 @@
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, ModelCompleteResult, Register } from 'claude-code'
+
+import { buildConversationContext, buildRuleFilesContext } from './context'
+import { isIdentical, isPunctuationOnlyChange } from './guards'
+import { parseMarker } from './parse'
+import { makeSystemPrompt, type Style } from './prompts'
+import { pop, push } from './history'
+import { sanitize } from './sanitize'
+import type { PendingDraft, RewriteTier } from '../types'
+
+const isRewritingRef = { plugin: 'prompt-rewrite', key: 'isRewriting' } as const
+const pendingDraftRef = { plugin: 'prompt-rewrite', key: 'pendingDraft' } as const
+const isRewriting = atom(isRewritingRef, false)
+const pendingDraft = atom(pendingDraftRef, null as PendingDraft | null)
+
+const BAR_KEY = 'rw-status'
+const SETTLE_STEP_MS = 25
+const SETTLE_BUDGET_MS = 400
+
+interface Config {
+  model: string
+  style: Style
+  timeoutMs: number
+  sensitivePatterns: string
+}
+
+let controller: AbortController | null = null
+let canceled = false
+let watching = false
+let dirty = false
+let activeRaw = ''
+let config: Config = {
+  model: 'wind/deepseek-flash',
+  style: 'clear',
+  timeoutMs: 20000,
+  sensitivePatterns: '',
+}
+
+export const register: Register = (on, options) => {
+  config = options as unknown as Config
+
+  on('prompt.edit', ($, e, next) => {
+    if (watching) dirty = true
+    return next(e)
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    if (e.command || e.isMeta) return next(e)
+    if (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge') return next(e)
+    const drop = await route($, e.text)
+    return drop === null ? next(e) : { drop }
+  }).catch(($, e, next) => next(e))
+
+  on('session.start', async ($, e, next) => {
+    const pend = await read($, pendingDraft)
+    const busy = await read($, isRewriting)
+    if (busy || pend) {
+      await update($, isRewriting, () => false)
+      await update($, pendingDraft, () => null)
+      if (pend) {
+        const box = await $.prompt.read()
+        if (box.text === '' || box.text === pend.text) {
+          await $.prompt.fill({ text: pend.text, mode: 'replace' })
+          $.ui.toast('Rewrite interrupted by reload; draft restored')
+        }
+      }
+    }
+    return next(e)
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
+    const busy = await read($, isRewriting)
+    const { Box, Button } = $.ui.resolve(e)
+    if (busy) {
+      return (
+        <Box gap="sm">
+          <Button key="prompt-rewrite-cancel" label="Cancel Rewrite" onPress={() => cancelRewrite()} />
+        </Box>
+      )
+    }
+    return (
+      <Box gap="sm">
+        <Button key="prompt-rewrite-run" label="Rewrite" onPress={() => void pressRewrite($)} />
+      </Box>
+    )
+  })
+}
+
+/**
+ * Shared dispatcher for submitted text. Resolves null when the submission
+ * passes through, else the drop reason shown to the user.
+ */
+async function route($: EngineInterface, text: string): Promise<string | null> {
+  const parsed = parseMarker(text)
+  if (!parsed) return null
+  const busy = await read($, isRewriting)
+  if (busy) {
+    $.ui.toast('Rewrite in progress — draft kept, or cancel first')
+    return 'Rewrite in progress — draft kept, or cancel first'
+  }
+  if (parsed.tier === 'u') {
+    void restore($, parsed.raw)
+    return 'Restoring the original draft'
+  }
+  void startRewrite($, { text: parsed.draft, tier: parsed.tier }, parsed.raw)
+  return 'Rewriting the draft — it will return to the prompt box'
+}
+
+/** The idle band button: markers route as on submit; a bare draft rewrites as tier 1. */
+async function pressRewrite($: EngineInterface): Promise<void> {
+  const busy = await read($, isRewriting)
+  if (busy) return
+  const box = await $.prompt.read()
+  if (!box.text.trim()) {
+    $.ui.toast('Prompt box is empty, nothing to rewrite')
+    return
+  }
+  const parsed = parseMarker(box.text)
+  if (!parsed) {
+    void startRewrite($, { text: box.text.trimEnd(), tier: '1' }, box.text)
+    return
+  }
+  if (parsed.tier === 'u') {
+    void restore($, parsed.raw)
+    return
+  }
+  void startRewrite($, { text: parsed.draft, tier: parsed.tier }, parsed.raw)
+}
+
+function cancelRewrite(): void {
+  canceled = true
+  controller?.abort()
+}
+
+async function restore($: EngineInterface, raw: string): Promise<void> {
+  const settled = await waitForSettle($, raw)
+  if (!settled) {
+    $.ui.toast('Prompt box changed, undo discarded')
+    return
+  }
+  const entry = await pop($)
+  if (!entry) {
+    // Empty stack: strip the marker so Enter sends the original draft.
+    const parsed = parseMarker(raw)
+    const filled = await fillGuarded($, parsed ? parsed.draft : raw, raw)
+    if (filled) $.ui.toast('Nothing to undo')
+    return
+  }
+  const filled = await fillGuarded($, entry.original, raw)
+  if (filled) $.ui.toast('Original restored')
+}
+
+async function startRewrite(
+  $: EngineInterface,
+  draft: { text: string; tier: RewriteTier },
+  raw: string,
+): Promise<void> {
+  const held = await $.state.get(isRewritingRef)
+  if (held.value) return
+  const claim = await $.state.set(isRewritingRef, true, { ifVersion: held.version })
+  if (!claim.isSet) return
+  canceled = false
+  dirty = false
+  watching = true
+  activeRaw = raw
+  controller = new AbortController()
+  await update($, pendingDraft, () => ({ text: draft.text, tier: draft.tier }))
+  $.ui.toast('Rewriting…', { place: 'bar', key: BAR_KEY, timeoutMs: 8000 })
+  try {
+    await runRewrite($, draft)
+  } finally {
+    watching = false
+    controller = null
+    await update($, pendingDraft, () => null)
+    await update($, isRewriting, () => false)
+    $.ui.toast(undefined, { place: 'bar', key: BAR_KEY })
+  }
+}
+
+async function runRewrite(
+  $: EngineInterface,
+  draft: { text: string; tier: RewriteTier },
+): Promise<void> {
+  const masked = sanitize(draft.text, parsePatterns(config.sensitivePatterns))
+  let prompt = masked.text
+  if (draft.tier === '2') {
+    const [conversation, rules] = await Promise.all([
+      buildConversationContext($),
+      buildRuleFilesContext($),
+    ])
+    const inner = [rules && `USER_RULES:\n${rules}`, conversation].filter(Boolean).join('\n\n')
+    prompt =
+      (inner ? `<context>\n${inner}\n</context>\n` : '') + `<draft>\n${masked.text}\n</draft>`
+  }
+
+  let result: ModelCompleteResult
+  try {
+    result = await $.model.complete(
+      {
+        model: config.model,
+        system: makeSystemPrompt(draft.tier, config.style),
+        prompt,
+        maxTokens: 4096,
+        timeoutMs: config.timeoutMs,
+      },
+      { signal: controller?.signal },
+    )
+  } catch {
+    $.ui.toast('Rewrite failed (call-error); original draft restored')
+    await restoreOriginal($, draft.text)
+    return
+  }
+
+  if (!result.isAnswered) {
+    if (result.reason === 'aborted') {
+      $.ui.toast(canceled ? 'Rewrite canceled' : 'Rewrite failed (timeout); original draft restored')
+    } else if (result.reason === 'api-error') {
+      $.ui.toast(`Rewrite failed (status ${result.status ?? 'unknown'}); original draft restored`)
+    } else {
+      $.ui.toast(`Rewrite failed (${String(result.reason)}); original draft restored`)
+    }
+    await restoreOriginal($, draft.text)
+    return
+  }
+
+  const rewritten = result.text.trim()
+  if (!rewritten) {
+    $.ui.toast('Rewrite failed (empty-reply); original draft restored')
+    await restoreOriginal($, draft.text)
+    return
+  }
+
+  const noChange =
+    isIdentical(draft.text, rewritten) || isPunctuationOnlyChange(draft.text, rewritten)
+  const finalText = noChange ? draft.text : rewritten
+
+  const box = await $.prompt.read()
+  if (dirty || (box.text !== '' && box.text !== activeRaw)) {
+    $.ui.toast('Draft changed, rewrite discarded')
+    return
+  }
+  const filled = await $.prompt.fill({ text: finalText, mode: 'replace' })
+  if (!filled.isFilled) {
+    $.ui.toast('Prompt box busy, rewrite not filled')
+    return
+  }
+  if (noChange) {
+    $.ui.toast('No rewrite needed, passed as-is')
+    return
+  }
+  await push($, {
+    original: draft.text,
+    rewritten: finalText,
+    tier: draft.tier,
+    at: await $.clock.now(),
+  })
+  if (masked.secrets.length > 0) {
+    $.ui.toast(
+      `${masked.secrets.length} secret(s) replaced with <<SECRET_n>> placeholders — restore them manually`,
+    )
+  }
+}
+
+/** Puts the original draft back, unless the box has since left it. */
+async function restoreOriginal($: EngineInterface, original: string): Promise<void> {
+  const box = await $.prompt.read()
+  if (box.text === '' || box.text === activeRaw) {
+    const filled = await $.prompt.fill({ text: original, mode: 'replace' })
+    if (!filled.isFilled) $.ui.toast('Prompt box busy, rewrite not filled')
+  }
+}
+
+async function fillGuarded($: EngineInterface, text: string, raw: string): Promise<boolean> {
+  const box = await $.prompt.read()
+  if (box.text !== '' && box.text !== raw) {
+    $.ui.toast('Draft changed, rewrite discarded')
+    return false
+  }
+  const filled = await $.prompt.fill({ text, mode: 'replace' })
+  if (!filled.isFilled) $.ui.toast('Prompt box busy, rewrite not filled')
+  return filled.isFilled
+}
+
+/** Waits for the box to settle on the submitted raw text or empty after a drop. */
+async function waitForSettle($: EngineInterface, raw: string): Promise<boolean> {
+  for (let waited = 0; waited < SETTLE_BUDGET_MS; waited += SETTLE_STEP_MS) {
+    const box = await $.prompt.read()
+    if (box.text === '' || box.text === raw) return true
+    await $.clock.sleep(SETTLE_STEP_MS)
+  }
+  const box = await $.prompt.read()
+  return box.text === '' || box.text === raw
+}
+
+function parsePatterns(raw: string): string[] {
+  return raw
+    .split(/[\n,]+/)
+    .map(source => source.trim())
+    .filter(Boolean)
+}

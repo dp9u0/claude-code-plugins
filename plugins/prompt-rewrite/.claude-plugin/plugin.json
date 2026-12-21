@@ -1,0 +1,35 @@
+{
+  "name": "prompt-rewrite",
+  "version": "0.1.0",
+  "description": "Rewrite your prompt draft via rw1/rw2 tail markers before it is sent; rwu restores the previous draft.",
+  "license": "MIT",
+  "author": { "name": "dp9u0" },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "model": {
+      "type": "string",
+      "title": "Rewrite model",
+      "default": "glm/GLM-5.3-flash",
+      "description": "Model id used for rewrites"
+    },
+    "style": {
+      "type": "string",
+      "title": "Rewrite style",
+      "default": "clear",
+      "options": ["clear", "concise", "direct"],
+      "description": "Rewrite output style"
+    },
+    "timeoutMs": {
+      "type": "number",
+      "title": "Timeout (ms)",
+      "default": 60000,
+      "description": "Hard timeout in milliseconds for the rewrite model call"
+    },
+    "sensitivePatterns": {
+      "type": "string",
+      "title": "Secret patterns",
+      "default": "",
+      "description": "Comma- or newline-separated regex sources; matches are masked as <<SECRET_n>> before the model call"
+    }
+  }
+}

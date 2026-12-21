@@ -4,5 +4,11 @@
   "owner": {
     "name": "dp9u0"
   },
-  "plugins": []
+  "plugins": [
+    {
+      "name": "prompt-rewrite",
+      "description": "Rewrite your prompt draft via rw1/rw2 tail markers before it is sent; rwu restores the previous draft.",
+      "source": "./plugins/prompt-rewrite"
+    }
+  ]
 }
