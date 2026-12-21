@@ -13,4 +13,4 @@ Rewrites report their phase (calling the model, filling the box) as transient st
 
 ## Setup
 
-Install from a marketplace that lists this plugin, or run `claude --plugin-dir plugins/prompt-rewrite`. Configure the `model`, `style`, `timeoutMs` and `sensitivePatterns` options via `/config`. Secrets matching the built-in patterns or your `sensitivePatterns` are masked as `<<SECRET_n>>` placeholders before any model call.
+Install from a marketplace that lists this plugin, or run `claude --plugin-dir plugins/prompt-rewrite`. Rewrites run on the `haiku` alias, which follows `ANTHROPIC_DEFAULT_HAIKU_MODEL`; configure `style`, `timeoutMs` and `sensitivePatterns` via `/config`. Secrets matching the built-in patterns or your `sensitivePatterns` are masked as `<<SECRET_n>>` placeholders before any model call.

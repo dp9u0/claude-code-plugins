@@ -19,11 +19,12 @@ const SETTLE_STEP_MS = 25
 const SETTLE_BUDGET_MS = 400
 
 interface Config {
-  model: string
   style: Style
   timeoutMs: number
   sensitivePatterns: string
 }
+
+const REWRITE_MODEL = 'haiku'
 
 let controller: AbortController | null = null
 let canceled = false
@@ -31,7 +32,6 @@ let watching = false
 let dirty = false
 let activeRaw = ''
 let config: Config = {
-  model: 'wind/deepseek-flash',
   style: 'clear',
   timeoutMs: 20000,
   sensitivePatterns: '',
@@ -144,7 +144,7 @@ async function startRewrite(
   activeRaw = raw
   controller = new AbortController()
   await update($, pendingDraft, () => ({ text: draft.text, tier: draft.tier }))
-  $.ui.toast(`rw${draft.tier} · 改写中`, { place: 'bar', key: BAR_KEY })
+  $.ui.toast(`rw${draft.tier} · rewriting`, { place: 'bar', key: BAR_KEY })
   try {
     await runRewrite($, draft)
   } finally {
@@ -173,11 +173,11 @@ async function runRewrite(
   }
 
   let result: ModelCompleteResult
-  $.ui.toast(`rw${draft.tier} · 调用模型 ${config.model}`, { place: 'bar', key: BAR_KEY })
+  $.ui.toast(`rw${draft.tier} · calling model`, { place: 'bar', key: BAR_KEY })
   try {
     result = await $.model.complete(
       {
-        model: config.model,
+        model: REWRITE_MODEL,
         system: makeSystemPrompt(draft.tier, config.style),
         prompt,
         maxTokens: 4096,
@@ -213,7 +213,7 @@ async function runRewrite(
   const noChange =
     isIdentical(draft.text, rewritten) || isPunctuationOnlyChange(draft.text, rewritten)
   const finalText = noChange ? draft.text : rewritten
-  $.ui.toast(`rw${draft.tier} · 落框校验`, { place: 'bar', key: BAR_KEY })
+  $.ui.toast(`rw${draft.tier} · filling prompt box`, { place: 'bar', key: BAR_KEY })
 
   const box = await $.prompt.read()
   if (dirty || (box.text !== '' && box.text !== activeRaw)) {

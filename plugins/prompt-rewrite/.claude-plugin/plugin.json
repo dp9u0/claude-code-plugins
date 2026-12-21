@@ -6,12 +6,6 @@
   "author": { "name": "dp9u0" },
   "types": "./types/index.d.ts",
   "userConfig": {
-    "model": {
-      "type": "string",
-      "title": "Rewrite model",
-      "default": "glm/GLM-5.3-flash",
-      "description": "Model id used for rewrites"
-    },
     "style": {
       "type": "string",
       "title": "Rewrite style",
