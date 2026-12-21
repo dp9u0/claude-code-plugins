@@ -1,4 +1,4 @@
-export type RewriteTier = '1' | '2'
+export type RewriteTier = 'a' | 'b'
 
 export type PendingDraft = { text: string; tier: RewriteTier }
 

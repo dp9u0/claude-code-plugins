@@ -106,7 +106,7 @@ ASSISTANT: 好的，websocket 推送链路已经就绪。
 
 /** Assembles a tier's system prompt: shared header, tier rules, style block, examples. */
 export function makeSystemPrompt(tier: RewriteTier, style: Style): string {
-  return tier === '1'
+  return tier === 'a'
     ? HEADER + RW1_RULES + styleBlock(style) + '\n' + RW1_EXAMPLES
     : HEADER + RW2_RULES + styleBlock(style) + '\n' + RW2_EXAMPLES
 }

@@ -162,7 +162,7 @@ async function runRewrite(
 ): Promise<void> {
   const masked = sanitize(draft.text, parsePatterns(config.sensitivePatterns))
   let prompt = masked.text
-  if (draft.tier === '2') {
+  if (draft.tier === 'b') {
     const [conversation, rules] = await Promise.all([
       buildConversationContext($),
       buildRuleFilesContext($),

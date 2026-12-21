@@ -29,7 +29,7 @@ function storeStub(): EngineInterface {
 
 test('undo stack is last-in first-out and bounded to 5', async () => {
   const $ = storeStub()
-  const entry = (n: number) => ({ original: `o${n}`, rewritten: `r${n}`, tier: '1' as const, at: n })
+  const entry = (n: number) => ({ original: `o${n}`, rewritten: `r${n}`, tier: 'a' as const, at: n })
   for (let n = 1; n <= 7; n++) await push($, entry(n))
   expect(await pop($)).toEqual(entry(7))
   expect(await pop($)).toEqual(entry(6))
@@ -38,24 +38,24 @@ test('undo stack is last-in first-out and bounded to 5', async () => {
 })
 
 test('marker parsing positives', () => {
-  expect(parseMarker('帮我看下登录超时 顺便看日志 rw1')).toEqual({
+  expect(parseMarker('帮我看下登录超时 顺便看日志 rwa')).toEqual({
     draft: '帮我看下登录超时 顺便看日志',
-    raw: '帮我看下登录超时 顺便看日志 rw1',
-    tier: '1',
+    raw: '帮我看下登录超时 顺便看日志 rwa',
+    tier: 'a',
   })
-  expect(parseMarker('查下第三点是什么 rw2')?.tier).toBe('2')
+  expect(parseMarker('查下第三点是什么 rwb')?.tier).toBe('b')
   expect(parseMarker('改写后的稿子 rwu')?.tier).toBe('u')
   expect(parseMarker('不管了 rwc')?.tier).toBe('c')
-  expect(parseMarker('帮我看下 rw1   ')?.draft).toBe('帮我看下')
-  expect(parseMarker('整理这段话 rwrw1')).toBeNull()
-  expect(parseMarker('看下 rw rw1')?.draft).toBe('看下 rw')
+  expect(parseMarker('帮我看下 rwa   ')?.draft).toBe('帮我看下')
+  expect(parseMarker('整理这段话 rwrwa')).toBeNull()
+  expect(parseMarker('看下 rw rwa')?.draft).toBe('看下 rw')
 })
 
 test('marker parsing negatives', () => {
-  expect(parseMarker('帮我看下登录超时rw1')).toBeNull()
-  expect(parseMarker('rw1')).toBeNull()
-  expect(parseMarker(' rw1')).toBeNull()
-  expect(parseMarker('rw1 查下这个报错')).toBeNull()
+  expect(parseMarker('帮我看下登录超时rwa')).toBeNull()
+  expect(parseMarker('rwa')).toBeNull()
+  expect(parseMarker(' rwa')).toBeNull()
+  expect(parseMarker('rwa 查下这个报错')).toBeNull()
   expect(parseMarker('帮我看下 rw')).toBeNull()
   expect(parseMarker('hello')).toBeNull()
 })
@@ -88,13 +88,13 @@ test('F06/F07 checks', () => {
 })
 
 test('system prompts are self-contained per tier', () => {
-  const rw1 = makeSystemPrompt('1', 'clear')
-  const rw2 = makeSystemPrompt('2', 'direct')
+  const rw1 = makeSystemPrompt('a', 'clear')
+  const rw2 = makeSystemPrompt('b', 'direct')
   for (const prompt of [rw1, rw2]) {
     expect(prompt).toContain('你是输入改写器，不是回答者')
     expect(prompt).toContain('输出风格')
     expect(prompt).toContain('示例')
-    expect(prompt).not.toMatch(/rw1|rw2|档位/)
+    expect(prompt).not.toMatch(/rwa|rwb|rw1|rw2|档位/)
   }
   expect(rw1).toContain('不注入方法论话术')
   expect(rw1).toContain('- 帮我看下为什么登录接口老是超时。\n- 顺便查下日志。')
