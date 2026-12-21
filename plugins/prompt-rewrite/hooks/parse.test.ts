@@ -92,6 +92,7 @@ test('system prompts are self-contained per tier', () => {
   const rw2 = makeSystemPrompt('b', 'direct')
   for (const prompt of [rw1, rw2]) {
     expect(prompt).toContain('你是输入改写器，不是回答者')
+    expect(prompt).toContain('再次强调：你是改写器，不是回答者')
     expect(prompt).toContain('输出风格')
     expect(prompt).toContain('示例')
     expect(prompt).not.toMatch(/rwa|rwb|rw1|rw2|档位/)
