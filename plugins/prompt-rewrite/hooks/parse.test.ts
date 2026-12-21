@@ -97,6 +97,7 @@ test('system prompts are self-contained per tier', () => {
     expect(prompt).not.toMatch(/rw1|rw2|档位/)
   }
   expect(rw1).toContain('不注入方法论话术')
+  expect(rw1).toContain('- 帮我看下为什么登录接口老是超时。\n- 顺便查下日志。')
   expect(rw2).toContain('回滚防护')
   expect(rw2).toContain('直陈技术事实')
   expect(rw1).not.toContain('回滚防护')
