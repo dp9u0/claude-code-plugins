@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 const ENTRY_LIMIT = 600
-const TOTAL_LIMIT = 12000
+const TOTAL_LIMIT = 6000
 const RULES_LIMIT = 3000
 
 /**
@@ -11,7 +11,7 @@ const RULES_LIMIT = 3000
 export async function buildConversationContext($: EngineInterface): Promise<string> {
   let rows: unknown
   try {
-    rows = await $.session.messages({ last: 50 })
+    rows = await $.session.messages({ last: 20 })
   } catch {
     return ''
   }

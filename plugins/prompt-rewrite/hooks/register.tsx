@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, ModelCompleteResult, Register } from 'claude-code'
+import type { EngineInterface, ModelCompleteResult, ModelTextBlock, Register } from 'claude-code'
 
 import { buildConversationContext, buildRuleFilesContext } from './context'
 import { isIdentical, isPunctuationOnlyChange } from './guards'
@@ -17,6 +17,7 @@ const pendingDraft = atom(pendingDraftRef, null as PendingDraft | null)
 const BAR_KEY = 'rw-status'
 const SETTLE_STEP_MS = 25
 const SETTLE_BUDGET_MS = 400
+const PROGRESS_TICK_MS = 2000
 
 interface Config {
   style: Style
@@ -33,6 +34,8 @@ let watching = false
 let dirty = false
 let activeRaw = ''
 let startedAt = 0
+let elapsedTick = 0
+let ticker: { cancel(): void } | null = null
 let config: Config = {
   style: 'clear',
   timeoutMs: 90000,
@@ -147,12 +150,19 @@ async function startRewrite(
   controller = new AbortController()
   startedAt = await $.clock.now()
   await update($, pendingDraft, () => ({ text: draft.text, tier: draft.tier }))
+  elapsedTick = 0
   $.ui.toast(`rw${draft.tier} · rewriting`, { place: 'bar', key: BAR_KEY })
+  ticker = $.clock.every(PROGRESS_TICK_MS, () => {
+    elapsedTick += PROGRESS_TICK_MS / 1000
+    $.ui.toast(`rw${draft.tier} · calling model · ${elapsedTick}s`, { place: 'bar', key: BAR_KEY })
+  })
   try {
     await runRewrite($, draft)
   } finally {
     watching = false
     controller = null
+    ticker?.cancel()
+    ticker = null
     await update($, pendingDraft, () => null)
     await update($, isRewriting, () => false)
     $.ui.toast(undefined, { place: 'bar', key: BAR_KEY })
@@ -165,14 +175,18 @@ async function runRewrite(
 ): Promise<void> {
   const masked = sanitize(draft.text, parsePatterns(config.sensitivePatterns))
   let prompt = masked.text
+  const systemBlocks: ModelTextBlock[] = [
+    { text: makeSystemPrompt(draft.tier, config.style), cache: true },
+  ]
   if (draft.tier === 'b') {
-    const [conversation, rules] = await Promise.all([
-      buildConversationContext($),
-      buildRuleFilesContext($),
-    ])
-    const inner = [rules && `USER_RULES:\n${rules}`, conversation].filter(Boolean).join('\n\n')
+    const conversation = await buildConversationContext($)
+    const rules = await buildRuleFilesContext($)
+    if (rules) {
+      systemBlocks.push({ text: `USER_RULES:\n${rules}`, cache: true })
+    }
     prompt =
-      (inner ? `<context>\n${inner}\n</context>\n` : '') + `<draft>\n${masked.text}\n</draft>`
+      (conversation ? `<context>\n${conversation}\n</context>\n` : '') +
+      `<draft>\n${masked.text}\n</draft>`
   }
 
   let result: ModelCompleteResult
@@ -182,7 +196,7 @@ async function runRewrite(
       {
         model: REWRITE_MODEL,
         effort: REWRITE_EFFORT,
-        system: makeSystemPrompt(draft.tier, config.style),
+        system: systemBlocks,
         prompt,
         maxTokens: 4096,
         timeoutMs: config.timeoutMs,
