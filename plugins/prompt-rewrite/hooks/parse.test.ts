@@ -45,6 +45,7 @@ test('marker parsing positives', () => {
   })
   expect(parseMarker('查下第三点是什么 rw2')?.tier).toBe('2')
   expect(parseMarker('改写后的稿子 rwu')?.tier).toBe('u')
+  expect(parseMarker('不管了 rwc')?.tier).toBe('c')
   expect(parseMarker('帮我看下 rw1   ')?.draft).toBe('帮我看下')
   expect(parseMarker('整理这段话 rwrw1')).toBeNull()
   expect(parseMarker('看下 rw rw1')?.draft).toBe('看下 rw')

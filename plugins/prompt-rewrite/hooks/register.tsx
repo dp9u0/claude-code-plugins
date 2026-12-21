@@ -69,22 +69,6 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e) => {
-    const busy = await read($, isRewriting)
-    const { Box, Button } = $.ui.resolve(e)
-    if (busy) {
-      return (
-        <Box gap="sm">
-          <Button key="prompt-rewrite-cancel" label="Cancel Rewrite" onPress={() => cancelRewrite()} />
-        </Box>
-      )
-    }
-    return (
-      <Box gap="sm">
-        <Button key="prompt-rewrite-run" label="Rewrite" onPress={() => void pressRewrite($)} />
-      </Box>
-    )
-  })
 }
 
 /**
@@ -95,9 +79,23 @@ async function route($: EngineInterface, text: string): Promise<string | null> {
   const parsed = parseMarker(text)
   if (!parsed) return null
   const busy = await read($, isRewriting)
+  if (parsed.tier === 'c') {
+    if (!busy) {
+      $.ui.toast('Nothing to cancel')
+      return 'Nothing to cancel'
+    }
+    cancelRewrite()
+    void (async () => {
+      const settled = await waitForSettle($, text)
+      if (!settled) return
+      const pend = await read($, pendingDraft)
+      await $.prompt.fill({ text: pend ? pend.text : parsed.draft, mode: 'replace' })
+    })()
+    return 'Canceling the rewrite'
+  }
   if (busy) {
-    $.ui.toast('Rewrite in progress — draft kept, or cancel first')
-    return 'Rewrite in progress — draft kept, or cancel first'
+    $.ui.toast('Rewrite in progress — submit rwc to cancel, or wait')
+    return 'Rewrite in progress — submit rwc to cancel, or wait'
   }
   if (parsed.tier === 'u') {
     void restore($, parsed.raw)
@@ -107,27 +105,7 @@ async function route($: EngineInterface, text: string): Promise<string | null> {
   return 'Rewriting the draft — it will return to the prompt box'
 }
 
-/** The idle band button: markers route as on submit; a bare draft rewrites as tier 1. */
-async function pressRewrite($: EngineInterface): Promise<void> {
-  const busy = await read($, isRewriting)
-  if (busy) return
-  const box = await $.prompt.read()
-  if (!box.text.trim()) {
-    $.ui.toast('Prompt box is empty, nothing to rewrite')
-    return
-  }
-  const parsed = parseMarker(box.text)
-  if (!parsed) {
-    void startRewrite($, { text: box.text.trimEnd(), tier: '1' }, box.text)
-    return
-  }
-  if (parsed.tier === 'u') {
-    void restore($, parsed.raw)
-    return
-  }
-  void startRewrite($, { text: parsed.draft, tier: parsed.tier }, parsed.raw)
-}
-
+/** The idle band draws no row; markers are the only entry. */
 function cancelRewrite(): void {
   canceled = true
   controller?.abort()
@@ -166,7 +144,7 @@ async function startRewrite(
   activeRaw = raw
   controller = new AbortController()
   await update($, pendingDraft, () => ({ text: draft.text, tier: draft.tier }))
-  $.ui.toast('Rewriting…', { place: 'bar', key: BAR_KEY, timeoutMs: 8000 })
+  $.ui.toast(`rw${draft.tier} · 改写中`, { place: 'bar', key: BAR_KEY })
   try {
     await runRewrite($, draft)
   } finally {
@@ -195,6 +173,7 @@ async function runRewrite(
   }
 
   let result: ModelCompleteResult
+  $.ui.toast(`rw${draft.tier} · 调用模型 ${config.model}`, { place: 'bar', key: BAR_KEY })
   try {
     result = await $.model.complete(
       {
@@ -234,6 +213,7 @@ async function runRewrite(
   const noChange =
     isIdentical(draft.text, rewritten) || isPunctuationOnlyChange(draft.text, rewritten)
   const finalText = noChange ? draft.text : rewritten
+  $.ui.toast(`rw${draft.tier} · 落框校验`, { place: 'bar', key: BAR_KEY })
 
   const box = await $.prompt.read()
   if (dirty || (box.text !== '' && box.text !== activeRaw)) {

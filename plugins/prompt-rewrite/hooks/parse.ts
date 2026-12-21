@@ -1,4 +1,4 @@
-export type Tier = '1' | '2' | 'u'
+export type Tier = '1' | '2' | 'u' | 'c'
 
 export interface ParsedMarker {
   /** Draft with the marker stripped, trailing whitespace trimmed. */
@@ -8,7 +8,7 @@ export interface ParsedMarker {
   tier: Tier
 }
 
-const MARKERS = ['rwu', 'rw2', 'rw1'] as const
+const MARKERS = ['rwu', 'rwc', 'rw2', 'rw1'] as const
 
 /**
  * Parses a rewrite marker at the end of the submitted text.
@@ -31,5 +31,5 @@ export function parseMarker(text: string): ParsedMarker | null {
 }
 
 function markerToTier(marker: (typeof MARKERS)[number]): Tier {
-  return marker === 'rwu' ? 'u' : marker === 'rw2' ? '2' : '1'
+  return marker === 'rwu' ? 'u' : marker === 'rwc' ? 'c' : marker === 'rw2' ? '2' : '1'
 }

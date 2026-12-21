@@ -7,8 +7,9 @@ A Claude Code mod that rewrites your prompt draft before it is sent. End a draft
 - `rw1` — tidy up: fix typos, reorder, split into lists; never adds content.
 - `rw2` — enhance: rewrite the draft into an engineering prompt, injecting enhancements where their signals hit.
 - `rwu` — undo: restore the previous draft (up to 5 steps back).
+- `rwc` — cancel the rewrite in flight.
 
-A `Rewrite` button sits above the prompt box; while a rewrite runs it becomes `Cancel Rewrite`.
+Rewrites report their phase (calling the model, filling the box) as transient status toasts; nothing is drawn in the interface otherwise.
 
 ## Setup
 
