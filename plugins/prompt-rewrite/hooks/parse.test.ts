@@ -100,6 +100,11 @@ test('system prompts are self-contained per tier', () => {
   expect(rw1).toContain('不注入方法论话术')
   expect(rw1).toContain('- 帮我看下为什么登录接口老是超时。\n- 顺便查下日志。')
   expect(rw2).toContain('回滚防护')
+  for (const prompt of [rw1, rw2]) {
+    expect(prompt).toContain('不承担与用户的沟通职责')
+    expect(prompt).toContain('不得出现任何疑问句')
+    expect(prompt).not.toContain('标明待定')
+  }
   expect(rw2).toContain('直陈技术事实')
   expect(rw1).not.toContain('回滚防护')
 })

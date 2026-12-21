@@ -249,6 +249,12 @@ async function runRewrite(
   }
   const seconds = ((await $.clock.now()) - startedAt) / 1000
   $.ui.toast(`rw${draft.tier} done in ${seconds.toFixed(1)}s`)
+  const assumptions = finalText.match(/（假定[：:]/g)?.length ?? 0
+  if (assumptions > 0) {
+    $.ui.toast(
+      `${assumptions} assumption(s) marked with （假定：…） — review them before sending`,
+    )
+  }
   await push($, {
     original: draft.text,
     rewritten: finalText,
