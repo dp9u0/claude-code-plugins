@@ -1,40 +1,134 @@
-<!doctype html><html><head><meta charset="utf-8"><title>方案1 水族箱吉祥物</title><style>
-html,body{margin:0;height:100%;background:#05070d;display:grid;place-items:center}
+<!doctype html><html><head><meta charset="utf-8"><title>方案1 水族箱吉祥物 v2</title><style>
+html,body{margin:0;height:100%;background:#04060c;display:grid;place-items:center}
 canvas{image-rendering:pixelated;width:96vw;height:96vh;object-fit:contain}
 </style></head><body><canvas id="c" width="240" height="160"></canvas><script>
 const cv=document.getElementById('c'),g=cv.getContext('2d')
-// 事件序列（demo 用假事件，实机从 SSE 换成真事件）
-const EV=[['▶','Bash 2s'],['✎','Edit src/app.ts'],['🔍','Read README.md'],['✓','Stop done'],['💬','prompt: 修复登录']]
-let ei=0,cur=EV[0],bubble=180 // 气泡剩余帧
-// 螃蟹精灵（两帧走路）'.'透明
-const C1=[ '..o....o..','..o....o..','.rrrrrrrr.','rrRrrrrRrr','rrrrrrrrrr','.r.r..r.r.','r..r..r..r','.rr....rr.']
-const C2=[ '..o....o..','..o....o..','.rrrrrrrr.','rrRrrrrRrr','rrrrrrrrrr','r..r..r..r','.r.r..r.r.','.rr....rr.']
-function drawSprite(rows,x,y,c){rows.forEach((r,j)=>{for(let i=0;i<r.length;i++){const ch=r[i];if(ch==='.')continue;g.fillStyle=ch==='o'?'#ffd27f':ch==='R'?'#ff9d5c':c;g.fillRect(x+i,y+j,1,1)}})}
-let frame=0,dir=1,x=30
-const bubbles=Array.from({length:14},()=>({x:Math.random()*236,y:Math.random()*150,s:Math.random()>.5?1:0}))
-function loop(){
-  frame++
-  // 背景
-  const bg=g.createLinearGradient(0,0,0,160);bg.addColorStop(0,'#0a1a3a');bg.addColorStop(1,'#07122b')
-  g.fillStyle=bg;g.fillRect(0,0,240,160)
-  g.fillStyle='#0e2547';bubbles.forEach((b,i)=>{b.y-=.3;if(b.y<0)b.y=155;g.fillRect(b.x+(i%3),b.y,1,1)})
-  g.fillStyle='#243a5e';g.fillRect(0,140,240,20) // 沙/桌面
-  // 螃蟹走路
-  x+=dir*.4;if(x>200||x<16)dir*=-1
-  drawSprite(frame%30<15?C1:C2,Math.round(x),124,'#ff6b3d')
-  // 事件气泡
-  if(bubble-->0){
-    const t=cur[1],w=t.length*4+10
-    g.fillStyle='#e8eef7';g.fillRect(Math.round(x)-4,100,w,12)
-    g.fillStyle='#101828';g.font='6px monospace';g.fillText(cur[0]+' '+t,Math.round(x)-1,109)
-    g.fillStyle='#e8eef7';g.fillRect(Math.round(x)+8,112,2,3)
+// ---- 统一调色板（DB16 风格）----
+const P=['#000000','#1d2b53','#7e2553','#008751','#ab5236','#5f574f','#c2c3c7','#fff1e8',
+         '#ff004d','#ffa300','#ffec27','#00e436','#29adff','#83769c','#ff77a8','#ffccaa']
+const C={body:P[8],bodyD:P[4],bodyL:P[15],eye:P[0],shell:P[7],sand:P[14],sandD:P[5],
+         kelp:P[3],kelpD:P[7],water1:P[1],water2:P[12],white:P[6],gold:P[10],red:P[8],green:P[11]}
+// ---- 蟹精灵：16x12，带两级明暗 ----
+// 字符映射：b=身 c=亮 r=暗 e=眼 p=瞳 o=触角尖 .=透明
+const CRAB_BODY=[
+'....oo........oo....',
+'...oAo........oAo...',
+'bbbbbbbbbbbbbbbbbbbb',
+'bBccccccccccccccccbB',
+'bCcceecccccccceeCcCb',
+'bCcceppccccccpepCcCb',
+'bccccccccRRcccccccb.',
+'.bccbcccbBBbccbccb..',
+'.bccb..bBBb..bccb...',
+'..bb....bb....bb....']
+const CRAB_WALK=[ // 腿部四帧（其余行同上，替换第 7-9 行）
+['.bccbcccbBBbccbccb.','.bcCb..bBBb..bCcb..','..bb....bb....bb....'],
+['bccbcccbBBbccbccb..','.bcCb..bBBb..bCcb..','..bb....bb....bb....'],
+['.bccbcccbBBbccbccb.','..bCcb.bBBb.bcCb...','..bb....bb....bb....'],
+['.bccbcccbBBbccbccb.','..bCcb.bBBb.bCcb...','..bb....bb....bb....']]
+const HEAD=CRAB_BODY.slice(0,7)
+function drawCrab(x,y,frame,mood){
+  HEAD.forEach((r,j)=>r.split('').forEach((ch,i)=>{
+    if(ch==='.')return
+    g.fillStyle=ch==='o'?C.gold:ch==='B'?C.bodyL:ch==='b'?C.body:ch==='c'?C.bodyD:ch==='p'?C.eye:C.eye
+    g.fillRect(x+i,y+j,1,1)
+  }))
+  CRAB_WALK[frame%4].forEach((r,j)=>r.split('').forEach((ch,i)=>{
+    if(ch==='.')return
+    g.fillStyle=ch==='B'?C.bodyL:ch==='b'?C.body:ch==='c'?C.bodyD:C.body
+    g.fillRect(x+i,y+7+j,1,1)
+  }))
+  // 表情覆盖层
+  if(mood==='sleep'){g.fillStyle=C.eye;g.fillRect(x+5,y+5,3,1);g.fillRect(x+13,y+5,3,1)}
+}
+// ---- 事件 → 状态机 ----
+const EV=[
+ {t:'prompt', act:'talk',   line:'修复登录超时',      prop:null},
+ {t:'Bash',   act:'type',   line:'npm test',          prop:'key'},
+ {t:'Edit',   act:'type',   line:'edit src/app.ts',   prop:'brush'},
+ {t:'Read',   act:'look',   line:'read README.md',    prop:'glass'},
+ {t:'Stop',   act:'happy',  line:'done 2m14s',        prop:null},
+ {t:'Note',   act:'alert',  line:'permission ask',    prop:null}]
+let ei=0,ev=EV[0],walk=0,typing=0,awake=0,errFlash=0
+// ---- 粒子 ----
+const bubbles=Array.from({length:16},()=>({x:Math.random()*238,y:20+Math.random()*120,w:Math.random()*6.28,s:.4+Math.random()*.5}))
+const motes=Array.from({length:10},()=>({x:Math.random()*240,y:Math.random()*130,ph:Math.random()*6.28}))
+// ---- 场景层次 ----
+function kelpRow(baseY,amp,color,h){
+  for(let x0=0;x0<240;x0+=13){
+    const sway=Math.sin(frameCount/60+x0/9)*amp
+    for(let seg=0;seg<h;seg++){
+      g.fillStyle=color;g.fillRect(x0+Math.sin(seg/2.4+frameCount/38)*sway,baseY-seg*3,2,3)
+    }
   }
-  // HUD
-  g.fillStyle='#8fb4ff';g.font='7px monospace'
-  g.fillText('claude · rwb · 09:23',4,10)
-  g.fillText('ev:'+(ei+1),214,10)
-  // 事件推进（demo 3 秒一个；实机换成 SSE 事件驱动）
-  if(frame%90===0){ei=(ei+1)%EV.length;cur=EV[ei];bubble=180}
+}
+function rays(){
+  g.save();g.globalAlpha=.05+.02*Math.sin(frameCount/90)
+  for(let i=0;i<3;i++){const x=40+i*70+Math.sin(frameCount/140+i)*8
+    g.fillStyle=P[6];g.beginPath();g.moveTo(x,0);g.lineTo(x+16,0);g.lineTo(x+40,120);g.lineTo(x+18,120);g.fill()}
+  g.restore()
+}
+// ---- 气泡（打字机）----
+let bubble=0,charN=0
+function drawBubble(x,y,text){
+  const w=Math.min(text.length*4+8,150)
+  g.fillStyle=C.white;g.fillRect(x,y,w,13);g.fillRect(x+14,y+13,3,4)
+  g.fillStyle=C.eye;g.font='6px monospace'
+  g.fillText(text.slice(0,charN),x+3,y+9)
+}
+// ---- 用量条 ----
+function usageBar(){
+  const cells=8,used=Math.min(6,3+Math.floor(elapsed/120))
+  g.fillStyle='#101828aa';g.fillRect(150,2,86,11)
+  for(let i=0;i<cells;i++){g.fillStyle=i<used?(i<5?C.green:i<7?C.gold:C.red):'#0a2a18';g.fillRect(154+i*10,4,8,7)}
+}
+// ---- 主循环 ----
+let frameCount=0,elapsed=0,idleT=0
+const EVMOOD={prompt:'normal',Bash:'normal',Edit:'normal',Read:'normal',Stop:'happy',Note:'normal'}
+function loop(){
+  frameCount++
+  // 水
+  const grd=g.createLinearGradient(0,0,0,160)
+  grd.addColorStop(0,'#0d2038');grd.addColorStop(.6,'#0a1830');grd.addColorStop(1,'#081226')
+  g.fillStyle=grd;g.fillRect(0,0,240,160)
+  rays()
+  // 远景海草剪影（视差 0.3）
+  g.save();g.globalAlpha=.35
+  for(let x0=6;x0<240;x0+=34){const sw=Math.sin(frameCount/80+x0/17)*1.5
+    for(let s=0;s<10;s++){g.fillStyle=C.kelpD;g.fillRect(x0+Math.sin(s/3+frameCount/60)*sw,96-s*3,2,3)}}
+  g.restore()
+  // 沙地纹理
+  g.fillStyle=C.sandD;g.fillRect(0,136,240,24);g.fillStyle=C.sand
+  for(let x0=0;x0<240;x0+=7){const h=2+((x0*7)%3);g.fillRect(x0,136+(x0%11)%9,4,h)}
+  // 中景礁石
+  g.fillStyle=C.kelpD;g.fillRect(30,132,26,8);g.fillRect(196,134,20,6)
+  // 前景海草（视差 1.2）
+  kelpRow(158,2.2,C.kelp,12);kelpRow(158,1.6,C.kelpD,9)
+  // 蟹
+  const cx=96,cy=110
+  const mood=errFlash>0?'err':idleT>600?'sleep':ev.act==='type'?'normal':EVMOOD[ev.t]||'normal'
+  drawCrab(cx,cy,walk,mood)
+  // 道具（打字机/放大镜/画笔简化为像素块）
+  if(ev.act==='type'){g.fillStyle=C.shell;g.fillRect(cx+20,cy+8,12,7);g.fillStyle=C.eye;g.fillRect(cx+22,cy+10,8,3)}
+  if(ev.prop==='glass'){g.strokeStyle=C.white;g.strokeRect(cx+18,cy+2,5,5);g.fillRect(cx+22,cy+7,2,1)}
+  // 气泡粒子
+  bubbles.forEach((b,i)=>{b.y-=b.s;b.x+=Math.sin(frameCount/22+b.w)*.2
+    if(b.y<10){b.y=130;b.x=Math.random()*238}
+    g.fillStyle='rgba(200,230,255,.5)';g.fillRect(b.x|0,b.y|0,1,1);g.fillRect((b.x|0)+(b.s>0.8?1:0),(b.y|0)-1,1,1)})
+  // 悬浮微尘
+  motes.forEach(m=>{m.ph+=.01;g.fillStyle='rgba(255,241,232,.18)';g.fillRect(m.x+Math.sin(m.ph)*6,m.y+Math.cos(m.ph*1.7)*3,1,1)})
+  // 气泡文本（打字机）
+  if(bubble>0){charN=Math.min(ev.line.length,Math.ceil((180-bubble)/6));drawBubble(150,66,ev.line+'  ('+ev.t+')')}
+  // 红闪
+  if(errFlash-->0){g.fillStyle='rgba(255,0,77,.10)';g.fillRect(0,0,240,160)}
+  // HUD 顶栏
+  g.fillStyle='rgba(6,10,20,.72)';g.fillRect(0,0,240,13)
+  g.fillStyle=C.gold;g.font='7px monospace';g.fillText('claude · main · 09:23',4,10)
+  usageBar()
+  // 事件推进（demo；实机换 SSE）
+  elapsed++;if(idleT>600)walk=0;else if(frameCount%14===0)walk++
+  if(ev.act==='type')typing++
+  if(frameCount%180===0){ei=(ei+1)%EV.length;ev=EV[ei];errFlash=ev.t==='Note'?14:0;charN=0;bubble=240}
   requestAnimationFrame(loop)
 }
 loop()
