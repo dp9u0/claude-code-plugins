@@ -1,9 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ModelCompleteResult, ModelTextBlock, Register } from 'claude-code'
 
-import { buildConversationContext, buildRuleFilesContext } from './context'
+import { buildConversationContext, buildRewriteRulesContext, buildRuleFilesContext } from './context'
 import { isIdentical, isPunctuationOnlyChange } from './guards'
-import { parseMarker } from './parse'
+import { isAutoExempt, parseMarker } from './parse'
 import { makeSystemPrompt, type Style } from './prompts'
 import { pop, push } from './history'
 import { sanitize } from './sanitize'
@@ -11,8 +11,10 @@ import type { PendingDraft, RewriteTier } from '../types'
 
 const isRewritingRef = { plugin: 'prompt-rewrite', key: 'isRewriting' } as const
 const pendingDraftRef = { plugin: 'prompt-rewrite', key: 'pendingDraft' } as const
+const bypassOnceRef = { plugin: 'prompt-rewrite', key: 'bypassOnce' } as const
 const isRewriting = atom(isRewritingRef, false)
 const pendingDraft = atom(pendingDraftRef, null as PendingDraft | null)
+const bypassOnce = atom(bypassOnceRef, false)
 
 const BAR_KEY = 'rw-status'
 const SETTLE_STEP_MS = 25
@@ -20,6 +22,7 @@ const SETTLE_BUDGET_MS = 400
 const PROGRESS_TICK_MS = 2000
 
 interface Config {
+  auto: 'off' | 'level-a' | 'level-b'
   style: Style
   timeoutMs: number
   sensitivePatterns: string
@@ -37,6 +40,7 @@ let startedAt = 0
 let elapsedTick = 0
 let ticker: { cancel(): void } | null = null
 let config: Config = {
+  auto: 'off',
   style: 'clear',
   timeoutMs: 90000,
   sensitivePatterns: '',
@@ -82,7 +86,21 @@ export const register: Register = (on, options) => {
  */
 async function route($: EngineInterface, text: string): Promise<string | null> {
   const parsed = parseMarker(text)
-  if (!parsed) return null
+  if (!parsed) {
+    // Auto mode: unmarked drafts may be rewritten without a marker.
+    if (config.auto === 'off') return null
+    const autoBusy = await read($, isRewriting)
+    if (autoBusy) return null // F04: while rewriting, unmarked input passes as-is
+    const bypass = await read($, bypassOnce)
+    if (bypass) {
+      await update($, bypassOnceRef, () => false)
+      return null // the draft right after an rwu restore passes untouched
+    }
+    if (isAutoExempt(text)) return null
+    const tier: RewriteTier = config.auto === 'level-b' ? 'b' : 'a'
+    void startRewrite($, { text: text.trimEnd(), tier }, text)
+    return `Auto-rewriting the draft (rw${tier}) — it will return to the prompt box`
+  }
   const busy = await read($, isRewriting)
   if (parsed.tier === 'c') {
     if (!busy) {
@@ -127,11 +145,17 @@ async function restore($: EngineInterface, raw: string): Promise<void> {
     // Empty stack: strip the marker so Enter sends the original draft.
     const parsed = parseMarker(raw)
     const filled = await fillGuarded($, parsed ? parsed.draft : raw, raw)
-    if (filled) $.ui.toast('Nothing to undo')
+    if (filled) {
+      $.ui.toast('Nothing to undo')
+      await update($, bypassOnceRef, () => true)
+    }
     return
   }
   const filled = await fillGuarded($, entry.original, raw)
-  if (filled) $.ui.toast('Original restored')
+  if (filled) {
+    $.ui.toast('Original restored')
+    await update($, bypassOnceRef, () => true)
+  }
 }
 
 async function startRewrite(
@@ -179,8 +203,14 @@ async function runRewrite(
     { text: makeSystemPrompt(draft.tier, config.style), cache: true },
   ]
   if (draft.tier === 'b') {
-    const conversation = await buildConversationContext($)
-    const rules = await buildRuleFilesContext($)
+    const [conversation, rules, rewriteRules] = await Promise.all([
+      buildConversationContext($),
+      buildRuleFilesContext($),
+      buildRewriteRulesContext($),
+    ])
+    if (rewriteRules) {
+      systemBlocks.push({ text: `REWRITE_RULES:\n${rewriteRules}`, cache: true })
+    }
     if (rules) {
       systemBlocks.push({ text: `USER_RULES:\n${rules}`, cache: true })
     }

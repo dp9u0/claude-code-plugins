@@ -3,6 +3,7 @@ import type { EngineInterface } from 'claude-code'
 const ENTRY_LIMIT = 600
 const TOTAL_LIMIT = 6000
 const RULES_LIMIT = 3000
+const REWRITE_RULES_LIMIT = 2000
 
 /**
  * Aggregates the recent conversation as USER:/ASSISTANT: lines, newest last,
@@ -29,6 +30,23 @@ export async function buildConversationContext($: EngineInterface): Promise<stri
     total += line.length
   }
   return lines.join('\n')
+}
+
+/**
+ * Reads the user's rewrite preference files: ~/.claude/REWRITE.md (global,
+ * @ imports resolved one level) plus the project's REWRITE.md when present.
+ * These carry preferences about the rewrite itself and outrank USER_RULES.
+ * Empty when none is readable.
+ */
+export async function buildRewriteRulesContext($: EngineInterface): Promise<string> {
+  const parts: string[] = []
+  const home = await $.env.get('HOME')
+  const globalText = await readOptional($, `${home}/.claude/REWRITE.md`)
+  if (globalText) parts.push(globalText)
+  const projectText = await readOptional($, 'REWRITE.md')
+  if (projectText) parts.push(projectText)
+  const merged = parts.join('\n\n')
+  return merged.length > REWRITE_RULES_LIMIT ? `${merged.slice(0, REWRITE_RULES_LIMIT)}…` : merged
 }
 
 /**

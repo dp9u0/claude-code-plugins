@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { EngineInterface } from 'claude-code'
 
 import { isIdentical, isPunctuationOnlyChange } from './guards'
-import { parseMarker } from './parse'
+import { isAutoExempt, parseMarker } from './parse'
 import { sanitize } from './sanitize'
 import { makeSystemPrompt } from './prompts'
 import { pop, push } from './history'
@@ -58,6 +58,17 @@ test('marker parsing negatives', () => {
   expect(parseMarker('rwa 查下这个报错')).toBeNull()
   expect(parseMarker('帮我看下 rw')).toBeNull()
   expect(parseMarker('hello')).toBeNull()
+})
+
+test('auto exemption rules', () => {
+  expect(isAutoExempt('继续')).toBe(true)
+  expect(isAutoExempt('好的 ok')).toBe(true)
+  expect(isAutoExempt('/compact 之前的内容')).toBe(true)
+  expect(isAutoExempt('!bang now')).toBe(true)
+  expect(isAutoExempt('看下这段代码：\n```js\nconst a = 1\n```')).toBe(true)
+  expect(isAutoExempt('https://a.b.c\nhttps://x.y.z\nhttps://p.q.r')).toBe(true)
+  expect(isAutoExempt('帮我看下为什麽登陆接口老是超时 顺便查下日志')).toBe(false)
+  expect(isAutoExempt('把登录超时问题查一下，顺便给消息加个已读回执')).toBe(false)
 })
 
 test('sanitize masks builtin secrets and keeps placeholders', () => {
