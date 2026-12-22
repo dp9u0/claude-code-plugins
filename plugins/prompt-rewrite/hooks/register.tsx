@@ -20,18 +20,6 @@ const BAR_KEY = 'rw-status'
 const SETTLE_STEP_MS = 25
 const SETTLE_BUDGET_MS = 400
 const PROGRESS_TICK_MS = 1000
-const SPINNER = ['✽', '✻', '✷', '✶', '✳']
-
-function durationText(seconds: number): string {
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
-}
-
-function clockText(epochMs: number): string {
-  const d = new Date(epochMs)
-  const h = String(d.getHours()).padStart(2, '0')
-  const m = String(d.getMinutes()).padStart(2, '0')
-  return `${h}:${m}`
-}
 
 interface Config {
   auto: 'off' | 'level-a' | 'level-b'
@@ -186,20 +174,10 @@ async function startRewrite(
   startedAt = await $.clock.now()
   await update($, pendingDraft, () => ({ text: draft.text, tier: draft.tier }))
   elapsedTick = 0
-  const statusLine = (): void => {
-    void (async () => {
-      const now = await $.clock.now()
-      const glyph = SPINNER[elapsedTick % SPINNER.length]
-      $.ui.toast(
-        `rw${draft.tier} ${glyph} ${durationText(elapsedTick)} · ${clockText(now)}`,
-        { place: 'bar', key: BAR_KEY },
-      )
-    })()
-  }
-  statusLine()
+  $.ui.toast(`rw${draft.tier} · rewriting`, { place: 'bar', key: BAR_KEY })
   ticker = $.clock.every(PROGRESS_TICK_MS, () => {
-    elapsedTick += 1
-    statusLine()
+    elapsedTick += PROGRESS_TICK_MS / 1000
+    $.ui.toast(`rw${draft.tier} · calling model · ${elapsedTick}s`, { place: 'bar', key: BAR_KEY })
   })
   try {
     await runRewrite($, draft, via)
@@ -283,6 +261,10 @@ async function runRewrite(
   const noChange =
     isIdentical(draft.text, rewritten) || isPunctuationOnlyChange(draft.text, rewritten)
   const finalText = noChange ? draft.text : rewritten
+  $.ui.toast(
+    `rw${draft.tier} · ${via === 'auto' ? 'sending' : 'filling prompt box'}`,
+    { place: 'bar', key: BAR_KEY },
+  )
 
   const box = await $.prompt.read()
   if (dirty || (box.text !== '' && box.text !== activeRaw)) {
