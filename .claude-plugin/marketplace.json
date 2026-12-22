@@ -6,6 +6,11 @@
   },
   "plugins": [
     {
+      "name": "git-suite",
+      "description": "Conventional git commit, branch and cross-platform PR/MR skills (github/gitlab/gitea).",
+      "source": "./plugins/git-suite"
+    },
+    {
       "name": "prompt-rewrite",
       "description": "Rewrite your prompt draft via rw1/rw2 tail markers before it is sent; rwu restores the previous draft.",
       "source": "./plugins/prompt-rewrite"
