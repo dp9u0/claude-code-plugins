@@ -1,6 +1,6 @@
 {
   "name": "prompt-rewrite",
-  "version": "1.0.0",
+  "version": "0.11.0",
   "description": "Rewrite your prompt draft via rwa/rwb tail markers before it is sent; rwu restores the previous draft.",
   "license": "MIT",
   "author": { "name": "dp9u0" },
