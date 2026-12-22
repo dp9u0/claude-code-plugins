@@ -35,6 +35,6 @@ claude plugin install git-suite --marketplace dp9u0/claude-code-plugins
 |---|---|---|
 | git-commit | `/git-suite:git-commit` | Conventional Commits flow with repository rules, conflict states and logical splitting |
 | git-branch | `/git-suite:git-branch` | Conventional Branch naming (`feature/` `bugfix/` `hotfix/` `release/` `chore/`) with trunk detection |
-| git-pr | `/git-suite:git-pr` | Platform detection, push, PR/MR creation, template support, URL report |
+| git-pr | `/git-suite:git-pr` | Platform detection, conflict pre-check, push, PR/MR creation (draft supported), template support, URL report |
 | git-prune | `/git-suite:git-prune` | Deletes local branches marked `[gone]` (upstream deleted on the remote), with worktree cleanup and unmerged-commit confirmations |
 | git-tidy | `/git-suite:git-tidy` | Squashes the current branch's scattered commits into one clean conventional commit (soft reset, backup branch, force-push guard) |

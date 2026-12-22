@@ -93,6 +93,7 @@ plugins/git-suite/
 | token = 环境变量（`GITHUB_TOKEN`/`GITLAB_TOKEN`/`GITEA_TOKEN`），缺失 = 停止 + 设置指引 | 半截操作比明确失败更糟；env 比登录流简单 |
 | pr 内提交 = 单提交，多逻辑引导去 `/git-suite:git-commit` | 保持 pr 流程线性 |
 | MR 模板存在则用，否则从 diff 生成 | 模板是仓库内文件，`$.fs.read` 直读，最简 |
+| 冲突预检 = `git merge-tree --write-tree` 干跑，git <2.38 跳过该检查 | 零副作用干跑；无法合并的 PR 是坏产物 |
 | 产物 = 纯 skills | Claude Code 自动为技能生成同名 slash 命令，单产物覆盖点名与自然语言双触发；独立 commands 目录冗余 |
 | 版本 0.1.0 起步，遵循 CLAUDE.md 语义化版本规则 | 仓库既有约定 |
 

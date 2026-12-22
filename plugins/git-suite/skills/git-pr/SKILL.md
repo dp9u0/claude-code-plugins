@@ -1,6 +1,6 @@
 ---
 name: git-pr
-description: 'Use this skill when the user wants to push a branch and create a pull request or merge request, including phrases like "提个 PR", "建个 MR" or "提交并创建 PR". Detects the hosting platform from the remote URL (github, gitlab, gitea including self-hosted and Forgejo) and creates the PR/MR through its API with curl. Pushes the branch to origin as part of the flow.'
+description: 'Use this skill when the user wants to push a branch and create a pull request or merge request, including phrases like "提个 PR", "建个 MR", "提交并创建 PR" or "先提个草稿 PR". Detects the hosting platform from the remote URL (github, gitlab, gitea including self-hosted and Forgejo), pre-checks merge conflicts, and creates the PR/MR through its API with curl (draft PRs supported). Pushes the branch to origin as part of the flow.'
 license: MIT
 allowed-tools: shell(git:*), shell(curl:*), shell(test:*)
 ---
@@ -9,9 +9,11 @@ allowed-tools: shell(git:*), shell(curl:*), shell(test:*)
 
 Push the working branch to origin and create a PR/MR on the hosting platform. Works with github, gitlab (gitlab.com and self-hosted CE/EE) and gitea (including Forgejo) — no platform CLI required, everything goes through the platform API with `curl`.
 
+Draft PRs are supported: when the user asks for a draft / wip PR (or passes `--draft`), the PR/MR is marked as a draft on every platform.
+
 ## Workflow
 
-**Follow these steps in order. Never skip the token check.**
+**Follow these steps in order. Never skip the token or conflict checks.**
 
 ### Step 1 — Detect the platform
 
@@ -44,7 +46,20 @@ Read the current branch with `git branch --show-current`.
 
 Then stage and commit pending changes as a single commit following the Conventional Commits message format (`<type>(<scope>): <summary>` imperative summary ≤72 chars). If the changes contain more than one logical change, stop and tell the user to split them first (make the commits), then re-run this skill — this flow is linear by design.
 
-### Step 4 — Push
+### Step 4 — Conflict pre-check (before pushing anything)
+
+```bash
+git fetch origin <base-branch>
+git merge-tree --write-tree origin/<base-branch> HEAD
+```
+
+- Exit code 0: the branch merges into the base cleanly — continue.
+- Exit code 1: conflicts. Print the conflicted file list from the output, tell the user to merge or rebase the base branch into the working branch and resolve, and stop. Do not push and do not create the PR.
+- The command itself fails (git older than 2.38): skip this check with a one-line note and continue — the platform will surface conflicts after creation.
+
+Draft PR exception: when the user explicitly asked for a draft/wip PR, a conflicted state does not stop the flow — report the conflicts and continue to create the PR as a draft (the point of a draft is early visibility). Regular PRs always stop.
+
+### Step 5 — Push
 
 ```bash
 git push -u origin <branch-name>
@@ -52,13 +67,13 @@ git push -u origin <branch-name>
 
 If the push fails, stop and report the error. Do not force push, ever.
 
-### Step 5 — Build the title and description
+### Step 6 — Build the title and description
 
-- Title: from the commit message summary.
+- Title: from the commit message summary. Draft mode prefixes it per platform (see the adapter table).
 - Body: from the commit body, plus a short summary of the diff.
 - PR/MR template: if the repository has one, use it as the body skeleton and fill the sections. Known locations — github: `.github/PULL_REQUEST_TEMPLATE.md`, `docs/PULL_REQUEST_TEMPLATE.md`, `PULL_REQUEST_TEMPLATE.md`; gitlab: `.gitlab/merge_request_templates/`; gitea: `PULL_REQUEST_TEMPLATE.md`. If no template exists, generate the description from the diff. Write it in the same language as the commit message.
 
-### Step 6 — Create the PR/MR (platform adapter)
+### Step 7 — Create the PR/MR (platform adapter)
 
 **github** (`https://api.github.com`, `Authorization: Bearer $GITHUB_TOKEN`):
 
@@ -67,7 +82,7 @@ curl -s -X POST \
   -H "Authorization: Bearer $GITHUB_TOKEN" \
   -H "Accept: application/vnd.github+json" \
   https://api.github.com/repos/<owner>/<repo>/pulls \
-  -d '{"title":"<title>","head":"<branch-name>","base":"<base-branch>","body":"<body>"}'
+  -d '{"title":"<title>","head":"<branch-name>","base":"<base-branch>","body":"<body>","draft":<true|false>}'
 ```
 
 **gitlab** (`https://<gitlab-host>`, `PRIVATE-TOKEN: $GITLAB_TOKEN`) — two calls, the project id comes first:
@@ -79,24 +94,26 @@ curl -s -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
 curl -s -X POST \
   -H "PRIVATE-TOKEN: $GITLAB_TOKEN" \
   "https://<gitlab-host>/api/v4/projects/<project-id>/merge_requests" \
-  -d "source_branch=<branch-name>&target_branch=<base-branch>&title=<title>&description=<body>"
+  -d "source_branch=<branch-name>&target_branch=<base-branch>&title=<title>&description=<body>&draft=<true|false>"
 ```
 
-**gitea** (`https://<gitea-host>`, `Authorization: token $GITEA_TOKEN`):
+On gitlab instances older than 14.x where `draft` is not accepted, prefix the title with `Draft: ` instead.
+
+**gitea** (`https://<gitea-host>`, `Authorization: token $GITEA_TOKEN`) — no native draft field; draft is expressed as a `WIP: ` title prefix, which blocks merging until the prefix is removed:
 
 ```bash
 curl -s -X POST \
   -H "Authorization: token $GITEA_TOKEN" \
   "https://<gitea-host>/api/v1/repos/<owner>/<repo>/pulls" \
-  -d '{"title":"<title>","head":"<branch-name>","base":"<base-branch>","body":"<body>"}'
+  -d '{"title":"<WIP: title>","head":"<branch-name>","base":"<base-branch>","body":"<body>"}'
 ```
 
-### Step 7 — Report
+### Step 8 — Report
 
 From the API response, report to the user:
 
 - The PR/MR web URL (`html_url` on github/gitea, `web_url` on gitlab)
-- The number or iid
+- The number or iid, and whether it was created as a draft
 - Source branch → target branch
 
 If the API answers with an error (401/403/422), print the message field verbatim, explain the likely cause (expired token, wrong scope, duplicate PR), and stop. Do not retry automatically.
