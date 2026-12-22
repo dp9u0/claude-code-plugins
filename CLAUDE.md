@@ -11,3 +11,4 @@
 - PATCH：向后兼容的缺陷修复、提示词措辞调整等不改变对外行为的改动。
 
 破坏性变更的提交信息写 BREAKING CHANGE。提交前顺序：`claude plugin validate plugins/<name>` 通过 → `claude plugin test plugins/<name>` 通过 → 更新版本号 → 提交。插件 README 描述与行为不一致时一并更新。
+
