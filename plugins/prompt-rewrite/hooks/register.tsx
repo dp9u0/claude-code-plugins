@@ -21,7 +21,6 @@ const SETTLE_STEP_MS = 25
 const SETTLE_BUDGET_MS = 400
 const PROGRESS_TICK_MS = 1000
 const SPINNER = ['✽', '✻', '✷', '✶', '✳']
-const SPINNER_WORDS = ['Sautéing', 'Simmering', 'Whisking', 'Kneading', 'Marinating', 'Plating']
 
 function durationText(seconds: number): string {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
@@ -51,7 +50,6 @@ let activeRaw = ''
 let startedAt = 0
 let elapsedTick = 0
 let ticker: { cancel(): void } | null = null
-let spinnerWord = SPINNER_WORDS[0]
 let config: Config = {
   auto: 'off',
   style: 'clear',
@@ -188,13 +186,12 @@ async function startRewrite(
   startedAt = await $.clock.now()
   await update($, pendingDraft, () => ({ text: draft.text, tier: draft.tier }))
   elapsedTick = 0
-  spinnerWord = SPINNER_WORDS[Math.floor(Math.random() * SPINNER_WORDS.length)]
   const statusLine = (): void => {
     void (async () => {
       const now = await $.clock.now()
       const glyph = SPINNER[elapsedTick % SPINNER.length]
       $.ui.toast(
-        `rw${draft.tier} ${glyph} ${spinnerWord} for ${durationText(elapsedTick)} · ${clockText(now)}`,
+        `rw${draft.tier} ${glyph} ${durationText(elapsedTick)} · ${clockText(now)}`,
         { place: 'bar', key: BAR_KEY },
       )
     })()
