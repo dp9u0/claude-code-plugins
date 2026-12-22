@@ -1,6 +1,6 @@
 # git-suite
 
-Conventional git skills for Claude Code: **commit**, **branch**, **pr**. Installed as plugin skills, each is also available as a slash command (`/git-suite:git-commit`, `/git-suite:git-branch`, `/git-suite:git-pr`).
+Conventional git skills for Claude Code: **commit**, **branch**, **pr**, **tidy**. Installed as plugin skills, each is also available as a slash command (`/git-suite:git-commit`, `/git-suite:git-branch`, `/git-suite:git-pr`, `/git-suite:git-tidy`).
 
 - **git-commit** — examines the diff, reads repository rules (commitlint/CONTRIBUTING), checks merge/conflict states, splits changes into logical commits, writes Conventional Commits messages.
 - **git-branch** — validates and creates branches following the Conventional Branch spec (`feature/`, `bugfix/`, `hotfix/`, `release/`, `chore/`).
@@ -36,3 +36,4 @@ claude plugin install git-suite --marketplace dp9u0/claude-code-plugins
 | git-commit | `/git-suite:git-commit` | Conventional Commits flow with repository rules, conflict states and logical splitting |
 | git-branch | `/git-suite:git-branch` | Conventional Branch naming (`feature/` `bugfix/` `hotfix/` `release/` `chore/`) with trunk detection |
 | git-pr | `/git-suite:git-pr` | Platform detection, push, PR/MR creation, template support, URL report |
+| git-tidy | `/git-suite:git-tidy` | Deletes local branches marked `[gone]` (upstream deleted on the remote), with worktree cleanup and unmerged-commit confirmations |
