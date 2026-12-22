@@ -1,0 +1,7 @@
+{
+  "name": "git-suite",
+  "version": "0.1.0",
+  "description": "Conventional git commit, branch and cross-platform PR/MR skills (github/gitlab/gitea).",
+  "license": "MIT",
+  "author": { "name": "dp9u0" }
+}

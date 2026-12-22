@@ -16,7 +16,7 @@
 | `/git-suite:git-branch` | conventional-branch 规范校验、trunk 探测、分支创建。前缀只支持五个目的类型：`feature/`（`feat/`）、`bugfix/`（`fix/`）、`hotfix/`、`release/`、`chore/`——不提供 AI 来源前缀（`claude/`、`ai/` 等，已确认去掉） | 不提交、不 push |
 | `/git-suite:git-pr` | 平台检测 → 建分支（复用 branch 规范）→ 单提交 → push → 创建 PR/MR → 输出 URL | 不做多逻辑拆提交（引导去 `/git-suite:git-commit`） |
 
-**重叠处理**：命名规范与提交工作流两个段落会在三个命令中复用。处理方式：单一事实源放 `references/CONVENTIONS.md`，三个命令文档开头指示模型先读该文件，命令内只写各自增量逻辑——避免三处文本漂移。
+**重叠处理**：命名规范与提交工作流两个段落会在三个技能中复用。实现取舍：为保证技能自包含（加载即可靠执行，不依赖额外文件读取），规则全文内嵌于各 SKILL.md 正文；`references/CONVENTIONS.md` 作为维护者视角的单一事实源保留，修改规则时需同步对应 SKILL.md。
 
 **git-commit 复用还是独立实现：独立实现，并取代用户级技能与官方命令。** 理由：
 - 复用用户级技能 = 插件不自包含（换机器装了插件还要另装技能），违背市场分发的基本盘；取代定位下更不允许外部依赖。
@@ -29,12 +29,12 @@
 - 抽象层 = `pr.md` 命令文档的流程骨架：平台检测 → 分支（复用命名规范）→ 提交（单提交路径）→ push → 创建 PR/MR → 输出 URL。骨架对平台无感知。
 - 适配层 = 文档内按平台分节的 API 调用表（token 来源、创建端点、模板路径差异），检测步骤命中平台后进入对应分节。
 
-**不依赖官方 CLI，直连 API**：沙箱自带 `$.http.fetch`（走宿主网络）与 `$.env.get`，创建 PR/MR 对三个平台都只是一个带 token 的 POST 请求，插件进程内完成，零外部 CLI。代价：API 漂移风险由插件承担（本插件只用创建这一个稳定端点，面很小）、认证改为环境变量 token（放弃 glab/tea 的登录流）。
+**不依赖官方 CLI，直连 API**：git-suite 是纯 skills 插件（无 hooks 模块、无 `$` 运行时），API 调用由模型以 Bash `curl` 执行，token 从环境变量读取，零外部 CLI。代价：API 漂移风险由插件承担（本插件只用创建这一个稳定端点，面很小）、认证改为环境变量 token（放弃 glab/tea 的登录流）。
 
 **平台检测协议**：
-1. `--platform <name>` 参数显式覆盖（优先级最高）；用户对某主机指定过一次后，主机名 → 平台映射存入 `$.store`，此后自动命中（学习式，免每次带参数）。
-2. `$.store` 无映射时：`git remote get-url origin` 解析 hostname——`github.com`（含 SSH 形式）→ github；hostname 含 `gitlab` → gitlab；其余 → gitea。
-3. 理由：URL 解析确定性最强、零外部依赖；Gitea/Forgejo 本身即自托管服务，自建站点按 gitea 兜底是最简单的合理假设（pulls 端点同形）。已知限制：私有 GitLab 主机名不含 `gitlab` 时会误入 gitea 桶，靠 `--platform` 一次性纠正（学习式映射记住）；同平台多实例共用一个环境变量 token，跨实例不同 token 留待需要时扩展。
+1. `--platform <name>` 参数显式覆盖（优先级最高）。私有 GitLab 主机名不含 `gitlab` 时，每次调用需带 `--platform gitlab`（实现期简化：原设计的学习式 `$.store` 映射在纯 skills 插件里没有 `$` 运行时可用，暂以显式参数替代，需要免参数时再加本地映射文件）。
+2. 无覆盖时：`git remote get-url origin` 解析 hostname——`github.com`（含 SSH 形式）→ github；hostname 含 `gitlab` → gitlab；其余 → gitea。
+3. 理由：URL 解析确定性最强、零外部依赖；Gitea/Forgejo 本身即自托管服务，自建站点按 gitea 兜底是最简单的合理假设（pulls 端点同形）。已知限制：私有 GitLab 主机名不含 `gitlab` 时会误入 gitea 桶，靠每次调用带 `--platform gitlab` 纠正（需要免参数时再加本地映射文件）；同平台多实例共用一个环境变量 token，跨实例不同 token 留待需要时扩展。
 
 **适配层三平台 API 表**：
 
@@ -64,7 +64,7 @@ plugins/git-suite/
 
 **plugin.json**：`name: git-suite`、`version: 0.1.0`、`description`、`license: MIT`、`author: dp9u0`。无 userConfig（首版无配置面；`--platform` 走参数）。
 
-**形态选择：commands + skills 双形态。** 取代定位下用户级 git-commit / conventional-branch 技能会被删除，自然语言触发（"帮我提交""开个分支""提个 PR"）必须由插件内的 skills 承载，否则只剩 `/git-suite:xxx` 点名一条路。分工：skills 按相关性自动加载，承载完整工作流，覆盖自然语言入口；commands 是薄入口，显式点名执行，内容为"读对应 SKILL.md 按流程执行 + 透传参数"。命令名（commit/branch/pr）与技能名（git-commit/git-branch/git-pr）刻意错开，避免同插件内同名歧义。
+**形态选择：只保留 skills，不建 commands。** Claude Code 会自动为插件技能提供同名 slash 命令（`/git-suite:git-commit` 等），单一产物同时覆盖显式点名与自然语言（"帮我提交""开个分支""提个 PR"）两种触发，独立 commands 目录是冗余的。取代定位下用户级 git-commit / conventional-branch 技能删除后，自然语言触发由插件内 skills 承载。
 
 **marketplace.json 条目**：
 
@@ -89,12 +89,29 @@ plugins/git-suite/
 | 决定 | 理由 |
 |---|---|
 | 平台检测 = remote URL hostname + `--platform` 覆盖 | 确定性、零外部依赖 |
-| PR/MR 创建 = 直连 API（`$.http.fetch`），不用 gh/glab/tea | 沙箱自带 http/env，零外部 CLI；只用稳定端点，漂移面小 |
+| PR/MR 创建 = 直连 API（Bash `curl`），不用 gh/glab/tea | 纯 skills 插件无 hooks 运行时，curl + 环境变量零外部 CLI；只用稳定端点，漂移面小 |
 | token = 环境变量（`GITHUB_TOKEN`/`GITLAB_TOKEN`/`GITEA_TOKEN`），缺失 = 停止 + 设置指引 | 半截操作比明确失败更糟；env 比登录流简单 |
 | pr 内提交 = 单提交，多逻辑引导去 `/git-suite:git-commit` | 保持 pr 流程线性 |
 | MR 模板存在则用，否则从 diff 生成 | 模板是仓库内文件，`$.fs.read` 直读，最简 |
 | 产物 = 纯 skills | Claude Code 自动为技能生成同名 slash 命令，单产物覆盖点名与自然语言双触发；独立 commands 目录冗余 |
 | 版本 0.1.0 起步，遵循 CLAUDE.md 语义化版本规则 | 仓库既有约定 |
+
+## 取代清单
+
+git-suite 安装并验证通过（github 全流程真机跑通）后执行：
+
+1. 删除用户级技能 `~/.claude/skills/git-commit/`（由 git-suite:git-commit 取代）。
+2. 删除用户级技能 `~/.claude/skills/conventional-branch/`（由 git-suite:git-branch 取代，规范文本已搬运）。
+3. 卸载官方 commit-commands 插件（由 git-suite:git-commit 与 git-suite:git-pr 取代；`clean_gone` 的清理分支能力列入后续路线）。
+
+## 后续路线
+
+所有 git 相关操作统一收敛到 git-suite，候选能力按需排期：
+
+- `/git-suite:branch` 增加 `--prune`：清理远端已删除的 `[gone]` 本地分支及关联 worktree（取代 commit-commands 的 clean_gone）。
+- `/git-suite:status`：工作区状态摘要（分支领先/落后、未提交变更分组）。
+- gitlab/gitea 私有实例的平台映射文件（免每次 `--platform`）。
+- 同平台多实例的 per-host token 约定。
 
 ## 验证方式
 
