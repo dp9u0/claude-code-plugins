@@ -44,16 +44,22 @@ function drawCrab(x,y,frame,mood){
 // ---- 事件 → 状态机 ----
 const EV=[
  {t:'prompt', act:'talk',   line:'修复登录超时',      prop:null},
- {t:'Bash',   act:'type',   line:'npm test',          prop:'key'},
- {t:'Edit',   act:'type',   line:'edit src/app.ts',   prop:'brush'},
- {t:'Read',   act:'look',   line:'read README.md',    prop:'glass'},
- {t:'Stop',   act:'happy',  line:'done 2m14s',        prop:null},
+ {t:'Bash',   act:'type',   line:'npm test',          prop:'key', fish:'#ffa300'},
+ {t:'Edit',   act:'type',   line:'edit src/app.ts',   prop:'brush', fish:'#ff77a8'},
+ {t:'Read',   act:'look',   line:'read README.md',    prop:'glass', fish:'#29adff'},
+ {t:'Grep',   act:'look',   line:'grep -r init',      prop:'glass', fish:'#83769c'},
+ {t:'Stop',   act:'happy',  line:'done 2m14s',        prop:null, feed:true},
  {t:'Note',   act:'alert',  line:'permission ask',    prop:null}]
 let ei=0,ev=EV[0],walk=0,typing=0,awake=0,errFlash=0
 // ---- 粒子 ----
 const bubbles=Array.from({length:16},()=>({x:Math.random()*238,y:20+Math.random()*120,w:Math.random()*6.28,s:.4+Math.random()*.5}))
-spawnFish('#ffa300');spawnFish('#29adff');spawnFish('#ff77a8')
 const motes=Array.from({length:10},()=>({x:Math.random()*240,y:Math.random()*130,ph:Math.random()*6.28}))
+// 鱼群：每次工具事件游过一条该工具颜色的鱼；Stop 投喂；水位=context
+let fishes=[], foods=[]
+let contextPct=18, fog=0
+function spawnFish(c){const fromLeft=Math.random()>.5
+  fishes.push({x:fromLeft?-12:252, y:52+Math.random()*62, v:(fromLeft?1:-1)*(0.7+Math.random()*.6), c, ph:Math.random()*6.28})}
+function spawnFood(){for(let i=0;i<10;i++)foods.push({x:90+Math.random()*70,y:16,v:.4+Math.random()*.5})}
 // ---- 场景层次 ----
 function kelpRow(baseY,amp,color,h){
   for(let x0=0;x0<240;x0+=13){
@@ -153,5 +159,6 @@ function loop(){
     if(ev.feed)spawnFood()}
   requestAnimationFrame(loop)
 }
+spawnFish('#ffa300');spawnFish('#29adff');spawnFish('#ff77a8')
 loop()
 </script></body></html>
