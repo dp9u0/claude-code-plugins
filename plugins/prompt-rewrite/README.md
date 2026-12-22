@@ -9,8 +9,6 @@ A Claude Code mod that rewrites your prompt draft before it is sent. End a draft
 - `rwu` — undo: restore the previous draft (up to 5 steps back).
 - `rwc` — cancel the rewrite in flight.
 
-With `auto` set to `level-a` or `level-b`, unmarked drafts are rewritten without a marker (results still fill the box for review). Short acknowledgements, `/` or `!` commands, code fences and drafts dominated by URLs/paths/JSON/stack traces pass through, and the first submission after an `rwu` restore is never re-rewritten.
-
 Rewrites report their phase (calling the model, filling the box) as transient status toasts; nothing is drawn in the interface otherwise.
 
 ## Setup

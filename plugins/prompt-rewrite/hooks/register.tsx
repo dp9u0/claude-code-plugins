@@ -3,7 +3,7 @@ import type { EngineInterface, ModelCompleteResult, ModelTextBlock, Register } f
 
 import { buildConversationContext, buildRewriteRulesContext, buildRuleFilesContext } from './context'
 import { isIdentical, isPunctuationOnlyChange } from './guards'
-import { isAutoExempt, parseMarker } from './parse'
+import { parseMarker } from './parse'
 import { makeSystemPrompt, type Style } from './prompts'
 import { pop, push } from './history'
 import { sanitize } from './sanitize'
@@ -11,10 +11,8 @@ import type { PendingDraft, RewriteTier } from '../types'
 
 const isRewritingRef = { plugin: 'prompt-rewrite', key: 'isRewriting' } as const
 const pendingDraftRef = { plugin: 'prompt-rewrite', key: 'pendingDraft' } as const
-const bypassOnceRef = { plugin: 'prompt-rewrite', key: 'bypassOnce' } as const
 const isRewriting = atom(isRewritingRef, false)
 const pendingDraft = atom(pendingDraftRef, null as PendingDraft | null)
-const bypassOnce = atom(bypassOnceRef, false)
 
 const BAR_KEY = 'rw-status'
 const SETTLE_STEP_MS = 25
@@ -22,7 +20,6 @@ const SETTLE_BUDGET_MS = 400
 const PROGRESS_TICK_MS = 1000
 
 interface Config {
-  auto: 'off' | 'level-a' | 'level-b'
   style: Style
   timeoutMs: number
 }
@@ -39,7 +36,6 @@ let startedAt = 0
 let elapsedTick = 0
 let ticker: { cancel(): void } | null = null
 let config: Config = {
-  auto: 'off',
   style: 'clear',
   timeoutMs: 90000,
 }
@@ -84,21 +80,7 @@ export const register: Register = (on, options) => {
  */
 async function route($: EngineInterface, text: string): Promise<string | null> {
   const parsed = parseMarker(text)
-  if (!parsed) {
-    // Auto mode: unmarked drafts may be rewritten without a marker.
-    if (config.auto === 'off') return null
-    const autoBusy = await read($, isRewriting)
-    if (autoBusy) return null // F04: while rewriting, unmarked input passes as-is
-    const bypass = await read($, bypassOnce)
-    if (bypass) {
-      await update($, bypassOnceRef, () => false)
-      return null // the draft right after an rwu restore passes untouched
-    }
-    if (isAutoExempt(text)) return null
-    const tier: RewriteTier = config.auto === 'level-b' ? 'b' : 'a'
-    void startRewrite($, { text: text.trimEnd(), tier }, text, 'auto')
-    return `Auto-rewriting the draft (rw${tier}) and sending it`
-  }
+  if (!parsed) return null
   const busy = await read($, isRewriting)
   if (parsed.tier === 'c') {
     if (!busy) {
@@ -143,24 +125,17 @@ async function restore($: EngineInterface, raw: string): Promise<void> {
     // Empty stack: strip the marker so Enter sends the original draft.
     const parsed = parseMarker(raw)
     const filled = await fillGuarded($, parsed ? parsed.draft : raw, raw)
-    if (filled) {
-      $.ui.toast('Nothing to undo')
-      await update($, bypassOnceRef, () => true)
-    }
+    if (filled) $.ui.toast('Nothing to undo')
     return
   }
   const filled = await fillGuarded($, entry.original, raw)
-  if (filled) {
-    $.ui.toast('Original restored')
-    await update($, bypassOnceRef, () => true)
-  }
+  if (filled) $.ui.toast('Original restored')
 }
 
 async function startRewrite(
   $: EngineInterface,
   draft: { text: string; tier: RewriteTier },
   raw: string,
-  via: 'marker' | 'auto' = 'marker',
 ): Promise<void> {
   const held = await $.state.get(isRewritingRef)
   if (held.value) return
@@ -180,7 +155,7 @@ async function startRewrite(
     $.ui.toast(`rw${draft.tier} · calling model · ${elapsedTick}s`, { place: 'bar', key: BAR_KEY })
   })
   try {
-    await runRewrite($, draft, via)
+    await runRewrite($, draft)
   } finally {
     watching = false
     controller = null
@@ -195,7 +170,6 @@ async function startRewrite(
 async function runRewrite(
   $: EngineInterface,
   draft: { text: string; tier: RewriteTier },
-  via: 'marker' | 'auto',
 ): Promise<void> {
   const masked = sanitize(draft.text)
   let prompt = masked.text
@@ -261,37 +235,17 @@ async function runRewrite(
   const noChange =
     isIdentical(draft.text, rewritten) || isPunctuationOnlyChange(draft.text, rewritten)
   const finalText = noChange ? draft.text : rewritten
-  $.ui.toast(
-    `rw${draft.tier} · ${via === 'auto' ? 'sending' : 'filling prompt box'}`,
-    { place: 'bar', key: BAR_KEY },
-  )
+  $.ui.toast(`rw${draft.tier} · filling prompt box`, { place: 'bar', key: BAR_KEY })
 
   const box = await $.prompt.read()
   if (dirty || (box.text !== '' && box.text !== activeRaw)) {
-    if (via === 'auto') {
-      // The person typed meanwhile: fall back to review instead of sending.
-      const filled = await $.prompt.fill({ text: finalText, mode: 'replace' })
-      if (!filled.isFilled) $.ui.toast('Prompt box busy, rewrite not filled')
-      return
-    }
     $.ui.toast('Draft changed, rewrite discarded')
     return
   }
-
-  if (via === 'auto') {
-    await $.prompt.submit({ text: finalText, asUser: true })
-    // The drop put the raw draft back in the box; clear it so Enter does not
-    // resend the unrewritten text.
-    const boxNow = await $.prompt.read()
-    if (boxNow.text === activeRaw) {
-      await $.prompt.fill({ text: '', mode: 'replace' })
-    }
-  } else {
-    const filled = await $.prompt.fill({ text: finalText, mode: 'replace' })
-    if (!filled.isFilled) {
-      $.ui.toast('Prompt box busy, rewrite not filled')
-      return
-    }
+  const filled = await $.prompt.fill({ text: finalText, mode: 'replace' })
+  if (!filled.isFilled) {
+    $.ui.toast('Prompt box busy, rewrite not filled')
+    return
   }
   if (noChange) {
     $.ui.toast('No rewrite needed, passed as-is')

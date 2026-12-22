@@ -1,18 +1,11 @@
 {
   "name": "prompt-rewrite",
-  "version": "0.10.0",
-  "description": "Rewrite your prompt draft via rw1/rw2 tail markers before it is sent; rwu restores the previous draft.",
+  "version": "1.0.0",
+  "description": "Rewrite your prompt draft via rwa/rwb tail markers before it is sent; rwu restores the previous draft.",
   "license": "MIT",
   "author": { "name": "dp9u0" },
   "types": "./types/index.d.ts",
   "userConfig": {
-    "auto": {
-      "type": "string",
-      "title": "Auto rewrite",
-      "default": "off",
-      "options": ["off", "level-a", "level-b"],
-      "description": "Rewrite unmarked drafts automatically (results still fill the box for review)"
-    },
     "style": {
       "type": "string",
       "title": "Rewrite style",
