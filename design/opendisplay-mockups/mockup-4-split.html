@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8"><title>方案4 分屏</title><style>
+html,body{margin:0;height:100%;background:#05070d;display:grid;place-items:center}
+canvas{image-rendering:pixelated;width:96vw;height:96vh;object-fit:contain}
+</style></head><body><canvas id="c" width="240" height="160"></canvas><script>
+const cv=document.getElementById('c'),g=cv.getContext('2d')
+const EV=[['▶','Bash','npm test 2s'],['✎','Edit','src/app.ts'],['🔍','Read','README.md'],['✓','Stop','done 2m14s'],['💬','prompt','修复登录超时'],['⚠','Note','permission ask']]
+let ei=0,cur=EV[0],log=[],frame=0,bubble=90,dir=1,x=50
+const C1=['..o....o..','.rrrrrrrr.','rrRrrrrRrr','.r.r..r.r.'],C2=['..o....o..','.rrrrrrrr.','rrRrrrrRrr','r..r..r..r']
+function sprite(rows,x,y,c){rows.forEach((r,j)=>{for(let i=0;i<r.length;i++){const ch=r[i];if(ch==='.')continue;g.fillStyle=ch==='o'?'#ffd27f':ch==='R'?'#ff9d5c':c;g.fillRect(x+i,y+j,1,1)}})}
+function pushLog(a,b){log.unshift({a,b});if(log.length>9)log.pop()}
+pushLog('boot','session start')
+function loop(){
+  frame++
+  // 顶栏
+  g.fillStyle='#101828';g.fillRect(0,0,240,14)
+  g.fillStyle='#8fb4ff';g.font='7px monospace'
+  g.fillText('claude · main · ev:'+(ei+1),4,10)
+  const now=new Date,clock=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')
+  g.fillText(clock,212,10)
+  // 左场景（水族箱）
+  g.fillStyle='#0a1a3a';g.fillRect(0,14,150,146)
+  g.fillStyle='#243a5e';g.fillRect(0,142,150,18)
+  x+=dir*.4;if(x>120||x<10)dir*=-1
+  sprite(frame%40<20?C1:C2,Math.round(x),128,'#ff6b3d')
+  if(bubble-->0){
+    const w=cur[1].length*4+8
+    g.fillStyle='#e8eef7';g.fillRect(Math.round(x)-2,108,w,11)
+    g.fillStyle='#101828';g.font='6px monospace';g.fillText(cur[1],Math.round(x)+1,116)
+  }
+  g.strokeStyle='#2a3550';g.beginPath();g.moveTo(150,14);g.lineTo(150,160);g.stroke()
+  // 右日志
+  g.fillStyle='#0b0e14';g.fillRect(151,14,89,146)
+  log.forEach((l,i)=>{
+    g.fillStyle=i===0?'#ffd27f':l.a==='⚠'?'#ff5c5c':'#3cff7a'
+    g.font='6px monospace';g.fillText(l.a,154,22+i*14)
+    g.fillStyle=i===0?'#c9d4e3':'#5a6a84';g.fillText(String(l.b).slice(0,13),154,30+i*14)
+  })
+  // 事件推进
+  if(frame%120===0){ei=(ei+1)%EV.length;cur=EV[ei];bubble=90;pushLog(cur[1],cur[2])}
+  requestAnimationFrame(loop)
+}
+loop()
+</script></body></html>

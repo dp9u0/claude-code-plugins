@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><title>方案2 像素城市</title><style>
+html,body{margin:0;height:100%;background:#05070d;display:grid;place-items:center}
+canvas{image-rendering:pixelated;width:96vw;height:96vh;object-fit:contain}
+</style></head><body><canvas id="c" width="240" height="160"></canvas><script>
+const cv=document.getElementById('c'),g=cv.getContext('2d')
+const EV=['prompt','Bash','Edit','Read','Bash','Stop','Edit','Notification','prompt','Bash']
+let ei=0,dayT=0,buildings=[],stars=Array.from({length:40},()=>({x:Math.random()*240,y:Math.random()*70}))
+function addBuilding(kind){
+  const w=8+Math.floor(Math.random()*10),h=10+Math.floor(Math.random()*26)
+  const x=buildings.length?buildings[buildings.length-1].x+buildings[buildings.length-1].w+2:4
+  if(x+w>236)return
+  const hue=['#3a4a6b','#4a3a5e','#3a5e4d','#5e4a3a'][buildings.length%4]
+  const win=Array.from({length:Math.floor(w/4)*Math.floor(h/5)},()=>Math.random()>.4)
+  buildings.push({x,w,h,hue,win,crane:kind==='Stop'})
+}
+EV.forEach(addBuilding) // 初始城市
+function loop(){
+  dayT=(dayT+1)%1800 // 30 秒昼夜
+  const night=Math.sin(dayT/1800*Math.PI)>.5
+  // 天空
+  const sky=g.createLinearGradient(0,0,0,120)
+  sky.addColorStop(0,night?'#050818':'#5a7ab8');sky.addColorStop(1,night?'#101a30':'#a8bde0')
+  g.fillStyle=sky;g.fillRect(0,0,240,160)
+  if(night){g.fillStyle='#e8eef7';stars.forEach(s=>s.y<70&&g.fillRect(s.x,s.y,1,1))}
+  else{g.fillStyle='#ffd27f';g.fillRect(200,8,10,10)}
+  // 地面
+  g.fillStyle=night?'#1a2438':'#2a3a2e';g.fillRect(0,120,240,40)
+  // 建筑
+  buildings.forEach((b,i)=>{
+    g.fillStyle=b.hue;g.fillRect(b.x,120-b.h,b.w,b.h)
+    for(let wy=0;wy<b.win.length;wy++){
+      const wx=(wy%Math.floor(b.w/4))*4+2,wyv=Math.floor(wy/Math.floor(b.w/4))*5+3
+      g.fillStyle=b.win[wy]?(night?'#ffd27f':'#8fb4ff'):'#1a2438'
+      g.fillRect(b.x+wx,120-b.h+wyv,2,2)
+    }
+    if(b.crane){g.fillStyle='#c9563c';g.fillRect(b.x+b.w-2,120-b.h-8,1,8);g.fillRect(b.x+b.w-2,120-b.h-8,8,1)}
+  })
+  // 当前事件横幅
+  const cur=EV[ei]
+  g.fillStyle='#101828cc';g.fillRect(0,0,240,14)
+  g.fillStyle='#ffd27f';g.font='7px monospace';g.fillText('event: '+cur+'   buildings:'+buildings.length,4,10)
+  // 事件推进 → 新建筑
+  if(frameCount++%150===0){ei=(ei+1)%EV.length;addBuilding(EV[ei])}
+  requestAnimationFrame(loop)
+}
+let frameCount=0,ei=0
+loop()
+</script></body></html>

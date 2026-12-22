@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8"><title>方案3 CRT 控制台</title><style>
+html,body{margin:0;height:100%;background:#05070d;display:grid;place-items:center}
+canvas{image-rendering:pixelated;width:96vw;height:96vh;object-fit:contain}
+</style></head><body><canvas id="c" width="240" height="160"></canvas><script>
+const cv=document.getElementById('c'),g=cv.getContext('2d')
+const EV=[['▶','Bash','npm test'],['✎','Edit','src/app.ts'],['🔍','Read','README.md'],['💬','prompt','修复登录超时'],['✓','Stop','2m 14s'],['⚠','Notification','permission ask']]
+let ei=0,lines=[],cur=EV[0],flash=0
+const GREEN='#3cff7a',DIM='#1a8f45'
+function push(t,a,b){lines.push({t,a,b});if(lines.length>13)lines.shift()}
+push('boot','claude session','repo: claude-code-plugins')
+push('set','model','glm/GLM-5.3-flash[1m]')
+function loop(){
+  g.fillStyle='#020604';g.fillRect(0,0,240,160)
+  // 顶栏：会话信息 + 上下文表
+  g.fillStyle=DIM;g.fillRect(0,0,240,16)
+  g.fillStyle=GREEN;g.font='7px monospace'
+  g.fillText('claude · main · glm 1m',4,11)
+  const ctx=14 // 上下文占用块
+  for(let i=0;i<20;i++){g.fillStyle=i<ctx?GREEN:'#0a2a18';g.fillRect(128+i*4,4,3,8)}
+  // 日志行
+  lines.forEach((l,i)=>{
+    const y=22+i*10
+    g.fillStyle=l.t==='⚠'?'#ff5c5c':GREEN
+    g.fillText(l.t+' '+l.a,4,y)
+    if(l.b){g.fillStyle=DIM;g.fillText(l.b,60,y)}
+  })
+  // 光标闪烁
+  if(frameCount%60<30){g.fillStyle=GREEN;g.fillRect(4,152,5,7)}
+  // 扫描线
+  g.fillStyle='rgba(0,0,0,.25)';for(let y=0;y<160;y+=2)g.fillRect(0,y,240,1)
+  // 事件推进
+  if(frameCount++%120===0){ei=(ei+1)%EV.length;cur=EV[ei];push(cur[0],cur[1],cur[2]);if(cur[0]==='⚠')flash=20}
+  if(flash-->0){g.fillStyle='rgba(255,60,60,.08)';g.fillRect(0,0,240,160)}
+  requestAnimationFrame(loop)
+}
+let frameCount=0
+loop()
+</script></body></html>
