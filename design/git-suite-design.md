@@ -4,7 +4,9 @@
 
 ## Context
 
-基于已确认的市场约定（market 名 cc-plugins；新插件放 `plugins/<name>/`；条目 name 与 plugin.json name 完全一致）和现有资产（用户级 git-commit 技能只做 commit 且带安全红线；用户级 conventional-branch 技能管分支命名；官方 commit-commands 插件是轻量 slash 命令），为市场新增一个提供 **git-commit、git-branch、git-pr** 三块能力的插件。git-pr 按托管平台（github / gitlab / gitea）耦合。插件名已确认：**git-suite**。
+基于已确认的市场约定（market 名 cc-plugins；新插件放 `plugins/<name>/`；条目 name 与 plugin.json name 完全一致），为市场新增一个提供 **git-commit、git-branch、git-pr** 三块能力的插件，git-pr 按托管平台（github / gitlab / gitea）耦合。插件名已确认：**git-suite**。
+
+**定位是取代，不是并存**：上线后它取代用户级 git-commit 技能、用户级 conventional-branch 技能和官方 commit-commands 插件（三者卸载/删除，见"取代清单"），之后所有 git 相关操作统一收敛到 git-suite，后续新增的 git 能力也进入本插件（见"后续路线"）。
 
 ## 一、能力划分与重叠处理
 
@@ -16,10 +18,10 @@
 
 **重叠处理**：命名规范与提交工作流两个段落会在三个命令中复用。处理方式：单一事实源放 `references/CONVENTIONS.md`，三个命令文档开头指示模型先读该文件，命令内只写各自增量逻辑——避免三处文本漂移。
 
-**git-commit 复用还是独立实现：独立实现。** 理由：
-- 复用用户级技能 = 插件不自包含（换机器装了插件还要另装技能），违背市场分发的基本盘。
-- 用户级 git-commit 技能保留不动，作为自然语言触发（"帮我提交"）的入口；插件命令 `/git-suite:commit` 是显式入口，二者并存、触发机制不同（技能按相关性加载，命令按点名执行），行为规则文本对齐搬运不漂移。
-- 与官方 commit-commands 的差异定位：**深度档**。官方 `/commit-commands:commit` 是轻量注入式（只灌 status/diff 上下文，无合并状态检查、无仓库规则读取、不拆提交）；git-suite:commit 补齐这三块深度。快糙猛场景继续用官方命令，深度场景用 git-suite。
+**git-commit 复用还是独立实现：独立实现，并取代用户级技能与官方命令。** 理由：
+- 复用用户级技能 = 插件不自包含（换机器装了插件还要另装技能），违背市场分发的基本盘；取代定位下更不允许外部依赖。
+- 行为规则文本从用户级 git-commit 技能对齐搬运（仓库规则读取、merge/conflict 状态检查、逻辑拆提交三块深度全保留），不漂移；搬运后原技能删除。
+- 对官方 `/commit-commands:commit`（轻量注入式：只灌 status/diff 上下文，无深度检查、不拆提交）的取代逻辑：单逻辑改动时 git-suite:commit 本就是一条命令一次提交，流程不比官方命令慢；多逻辑改动多出的只有拆分步骤，换来的是提交质量。深度与便捷不再二选一。
 
 ## 二、git-pr 平台耦合设计
 
@@ -53,16 +55,20 @@ plugins/git-suite/
 ├── .claude-plugin/plugin.json
 ├── README.md                  # 依赖说明（三平台环境变量 token）、安装行、命令速览
 ├── commands/
-│   ├── commit.md              # /git-suite:commit
+│   ├── commit.md              # /git-suite:commit（薄入口，指向对应 SKILL.md 并透传参数）
 │   ├── branch.md              # /git-suite:branch
 │   └── pr.md                  # /git-suite:pr
+├── skills/
+│   ├── git-commit/SKILL.md    # 完整提交工作流（自然语言"帮我提交"触发）
+│   ├── git-branch/SKILL.md    # 分支规范与创建
+│   └── git-pr/SKILL.md        # 平台耦合 PR 流程
 └── references/
-    └── CONVENTIONS.md         # 命名规范 + 提交规则（单一事实源，三个命令先读它）
+    └── CONVENTIONS.md         # 命名规范 + 提交规则（单一事实源，skills 与 commands 都先读它）
 ```
 
 **plugin.json**：`name: git-suite`、`version: 0.1.0`、`description`、`license: MIT`、`author: dp9u0`。无 userConfig（首版无配置面；`--platform` 走参数）。
 
-**形态选择**：三个能力全部做成 **commands**，不建 skills。理由：三者都是显式意图触发（点名要做 commit/branch/pr），命令提供确定性入口；知识型被动触发已由用户级 conventional-branch 技能覆盖，插件内再建 skill 会造成双入口。
+**形态选择：commands + skills 双形态。** 取代定位下用户级 git-commit / conventional-branch 技能会被删除，自然语言触发（"帮我提交""开个分支""提个 PR"）必须由插件内的 skills 承载，否则只剩 `/git-suite:xxx` 点名一条路。分工：skills 按相关性自动加载，承载完整工作流，覆盖自然语言入口；commands 是薄入口，显式点名执行，内容为"读对应 SKILL.md 按流程执行 + 透传参数"。命令名（commit/branch/pr）与技能名（git-commit/git-branch/git-pr）刻意错开，避免同插件内同名歧义。
 
 **marketplace.json 条目**：
 
@@ -91,7 +97,7 @@ plugins/git-suite/
 | token = 环境变量（`GITHUB_TOKEN`/`GITLAB_TOKEN`/`GITEA_TOKEN`），缺失 = 停止 + 设置指引 | 半截操作比明确失败更糟；env 比登录流简单 |
 | pr 内提交 = 单提交，多逻辑引导去 `/git-suite:commit` | 保持 pr 流程线性 |
 | MR 模板存在则用，否则从 diff 生成 | 模板是仓库内文件，`$.fs.read` 直读，最简 |
-| 全 commands、无 skills | 显式意图触发；知识型入口已由用户级技能覆盖 |
+| 全 commands、无 skills | ~~已废止~~ 修订：取代定位下用户级技能删除，skills 承载自然语言触发，commands 承载显式点名，双形态并存 |
 | 版本 0.1.0 起步，遵循 CLAUDE.md 语义化版本规则 | 仓库既有约定 |
 
 ## 验证方式
