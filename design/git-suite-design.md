@@ -108,7 +108,7 @@ git-suite 安装并验证通过（github 全流程真机跑通）后执行：
 
 所有 git 相关操作统一收敛到 git-suite，候选能力按需排期：
 
-- ~~清理 `[gone]` 本地分支及关联 worktree~~ 已实现：`/git-suite:git-tidy`（取代 commit-commands 的 clean_gone）。
+- 清理 `[gone]` 本地分支及关联 worktree（原 clean_gone 场景；未实现，git-tidy 名额已用于提交整理）。
 - `/git-suite:status`：工作区状态摘要（分支领先/落后、未提交变更分组）。
 - gitlab/gitea 私有实例的平台映射文件（免每次 `--platform`）。
 - 同平台多实例的 per-host token 约定。

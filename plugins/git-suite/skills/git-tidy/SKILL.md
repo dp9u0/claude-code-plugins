@@ -1,85 +1,94 @@
 ---
 name: git-tidy
-description: 'Use this skill when the user wants to clean up stale local git branches whose upstream was deleted on the remote (branches marked [gone] in git branch -vv), including phrases like "清理分支", "tidy 一下" or "删掉没用的分支". Also removes worktrees tied to those branches. Never touches trunk branches or branches without the [gone] marker.'
+description: 'Use this skill when the user wants to tidy up the commit history of the current branch — squash scattered WIP commits into one clean conventional commit, including phrases like "整理一下提交", "把这些提交合并了" or "tidy 一下". Works on working branches only, never on trunk.'
 license: MIT
-allowed-tools: shell(git:*), shell(awk:*), shell(grep:*), shell(sed:*)
+allowed-tools: shell(git:*)
 ---
 
-# Branch Cleanup (tidy)
+# Tidy the current branch's commits
 
-Delete local branches whose upstream branch was deleted on the remote (marked `[gone]` in `git branch -vv`), including any worktrees attached to them, with safety checks before every deletion.
+Combine the scattered commits of the current branch into fewer, clean, conventional commits — typically one — so the branch is ready for a PR review.
+
+## Red lines
+
+- Only working branches: never run on a trunk branch (`main`, `master`, `develop`).
+- Never rewrite commits that were already pushed without explicit consent: check the upstream first, and if pushed commits would be rewritten, say so and require a yes before any `--force-with-lease` push is even considered.
+- Never discard changes: only `git reset --soft` — the working tree and index must keep every change.
+- Offer a backup branch before rewriting.
 
 ## Workflow
 
-**Follow these steps in order. Never skip the safety checks.**
+**Follow these steps in order.**
 
-### Step 1 — Refresh remote-tracking refs
+### Step 1 — Determine the base
+
+Detect the trunk branch (`develop`, `main`, `master` in that order) and its merge point with the current branch:
 
 ```bash
-git fetch --prune
+git merge-base HEAD <trunk>
 ```
 
-This makes the `[gone]` markers accurate. Do not continue if the fetch fails (offline or auth problem) — report and stop.
+Use that sha as the base. All commits in `git log --oneline <base>..HEAD` are the ones this branch adds.
 
-### Step 2 — List candidates
+### Step 2 — Count and list the commits
+
+```bash
+git log --oneline <base>..HEAD
+```
+
+If there are 0 or 1 commits, report that there is nothing to tidy and stop.
+
+### Step 3 — Check the pushed state
 
 ```bash
 git branch -vv
-git worktree list
+git log --oneline origin/<branch>..HEAD
 ```
 
-Collect the branches marked `[gone]`. Note the ones with a `+` prefix — they have attached worktrees. Skip and never propose for deletion:
+- No upstream or no pushed commits → safe, local-only rewrite.
+- Pushed commits exist in the range → say so plainly: tidying will require `git push --force-with-lease` afterwards, and ask whether to continue. A no stops everything.
 
-- trunk branches (`main`, `master`, `develop`)
-- the current branch (`*` marker)
-- any branch NOT marked `[gone]`
+### Step 4 — Propose the tidy plan
 
-If there are no candidates, report "no stale branches to clean" and stop.
+Present to the user:
 
-### Step 3 — Safety check per candidate
+- The commit list as it stands.
+- The default plan: squash **all** of them into one commit.
+- The proposed new message: a Conventional Commits message synthesized from the commit subjects and the overall diff (`<type>(<scope>): <summary>` plus a body listing the main changes; type and scope from what the changes actually are).
 
-For each candidate branch, check for commits that are not on any trunk branch:
+Ask to confirm the plan, or accept a cutoff instead (tidy only the newest N commits: the base becomes `HEAD~N`). Adjust the message if the user provides one.
+
+### Step 5 — Backup
+
+Offer a backup branch so nothing is lost:
 
 ```bash
-git log --oneline main..<branch>     # or develop.. / master.. per the detected trunk
+git branch tidy-backup/<branch>-<short-date> HEAD
 ```
 
-Split the candidates into two lists:
+Create it unless the user declines. Mention it can be deleted later with `git branch -D`.
 
-- **Safe**: no commits ahead of trunk (fully merged or empty) — can be deleted with `git branch -d`.
-- **Unmerged**: has commits not on trunk — needs `git branch -D`, which discards those commits permanently.
-
-### Step 4 — Confirm before deleting
-
-Present both lists to the user:
-
-- Safe list: how many branches, named.
-- Unmerged list: each branch with its unmerged commit count and the commit subjects.
-
-Ask for one confirmation covering the safe list, and a separate explicit confirmation for each unmerged branch. Only proceed with what the user approved. Never delete an unmerged branch without that branch's own confirmation.
-
-### Step 5 — Remove worktrees, then delete
-
-For each approved branch with an attached worktree (path differs from the main checkout):
+### Step 6 — Squash
 
 ```bash
-git worktree remove --force <worktree-path>
+git reset --soft <base>       # or HEAD~N per the confirmed plan
+git commit -m "<confirmed message>"
 ```
 
-Then delete the branches, preferring the safe form:
+`--soft` keeps every change staged; nothing in the working tree is lost.
+
+### Step 7 — Report
+
+Show the before/after:
 
 ```bash
-git branch -d <branch>   # safe list
-git branch -D <branch>   # unmerged list, only after explicit confirmation
+git log --oneline -1
+git status --short
 ```
 
-### Step 6 — Report
+Report the backup branch name and, if the branch was pushed before, remind the user that publishing the tidied history needs `git push --force-with-lease origin <branch>` — run it only if they ask.
 
-Summarize what was removed: branches, worktrees, and what was skipped (with reasons). If the user declined everything, report that nothing was deleted.
+## Notes
 
-## Safety Rules
-
-- Never delete trunk branches or the current branch.
-- Never delete a branch that is not marked `[gone]`, even if the user listed it by name — tell them to delete it manually instead (it may be a local-only branch they still need).
-- Never force delete (`-D`) without showing the unmerged commits first and getting a yes for that branch.
-- Do not prune remote-tracking refs beyond `git fetch --prune`; `git remote prune` on a specific remote only if the user asks.
+- Squash-by-topic (grouping commits into several conventional commits instead of one) is out of scope for this skill; for multi-logical changes, split them with the git-commit skill first and tidy afterwards if still wanted.
+- A hot-reload or session restart between the reset and the commit leaves the branch mid-tidy with everything staged: the commit in step 6 is safe to re-run at any time, and `git branch tidy-backup/… <base>` plus `git reset --hard <backup>` restores the old shape if the user asks.
