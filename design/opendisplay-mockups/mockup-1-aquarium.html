@@ -52,6 +52,7 @@ const EV=[
 let ei=0,ev=EV[0],walk=0,typing=0,awake=0,errFlash=0
 // ---- 粒子 ----
 const bubbles=Array.from({length:16},()=>({x:Math.random()*238,y:20+Math.random()*120,w:Math.random()*6.28,s:.4+Math.random()*.5}))
+spawnFish('#ffa300');spawnFish('#29adff');spawnFish('#ff77a8')
 const motes=Array.from({length:10},()=>({x:Math.random()*240,y:Math.random()*130,ph:Math.random()*6.28}))
 // ---- 场景层次 ----
 function kelpRow(baseY,amp,color,h){
@@ -117,6 +118,25 @@ function loop(){
     g.fillStyle='rgba(200,230,255,.5)';g.fillRect(b.x|0,b.y|0,1,1);g.fillRect((b.x|0)+(b.s>0.8?1:0),(b.y|0)-1,1,1)})
   // 悬浮微尘
   motes.forEach(m=>{m.ph+=.01;g.fillStyle='rgba(255,241,232,.18)';g.fillRect(m.x+Math.sin(m.ph)*6,m.y+Math.cos(m.ph*1.7)*3,1,1)})
+  // 鱼群（工具调用）：颜色随工具，两帧摆尾
+  fishes.forEach(f=>{f.x+=f.v
+    const tail=frameCount%20<10
+    g.fillStyle=f.c
+    g.fillRect(f.x,f.y,6,3);g.fillRect(f.x+(f.v>0?-3:6),f.y+1,3,1)
+    if(tail)g.fillRect(f.x+(f.v>0?-4:8),f.y,1,3)
+    g.fillStyle=C.eye;g.fillRect(f.x+(f.v>0?4:1),f.y+1,1,1)})
+  fishes=fishes.filter(f=>f.x>-16&&f.x<256)
+  // 投喂（Stop）：颗粒下落，蟹朝最近的食物走
+  foods.forEach(fd=>{fd.y+=fd.v;g.fillStyle=C.gold;g.fillRect(fd.x|0,fd.y|0,1,2)})
+  foods=foods.filter(fd=>fd.y<136)
+  if(foods.length&&ev.act==='happy'){const tx=foods[0].x;x+=Math.sign(tx-x)*.3}
+  // context 水位：水色浊度 + 水面线；90% 触发"换水"（compaction 演示）
+  contextPct=Math.min(90,18+elapsed/30)
+  if(contextPct>=89&&fog<1){fog=90;contextPct=18}
+  if(fog>0){fog--;g.fillStyle=`rgba(140,150,130,${fog/90*.5})`;g.fillRect(0,0,240,160)}
+  g.fillStyle=`rgba(70,120,90,${contextPct/100*.22})`;g.fillRect(0,0,240,160)
+  g.fillStyle='rgba(140,190,200,.35)';g.fillRect(0,20-contextPct*.06,240,1)
+  if(Math.random()<contextPct/400){g.fillStyle='rgba(120,200,140,.4)';g.fillRect(Math.random()*240,Math.random()*140,1,1)}
   // 气泡文本（打字机）
   if(bubble>0){charN=Math.min(ev.line.length,Math.ceil((180-bubble)/6));drawBubble(150,66,ev.line+'  ('+ev.t+')')}
   // 红闪
@@ -128,7 +148,9 @@ function loop(){
   // 事件推进（demo；实机换 SSE）
   elapsed++;if(idleT>600)walk=0;else if(frameCount%14===0)walk++
   if(ev.act==='type')typing++
-  if(frameCount%180===0){ei=(ei+1)%EV.length;ev=EV[ei];errFlash=ev.t==='Note'?14:0;charN=0;bubble=240}
+  if(frameCount%180===0){ei=(ei+1)%EV.length;ev=EV[ei];errFlash=ev.t==='Note'?14:0;charN=0;bubble=240
+    if(ev.fish)spawnFish(ev.fish)
+    if(ev.feed)spawnFood()}
   requestAnimationFrame(loop)
 }
 loop()
