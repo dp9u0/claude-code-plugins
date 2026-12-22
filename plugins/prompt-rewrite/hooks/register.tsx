@@ -19,7 +19,7 @@ const bypassOnce = atom(bypassOnceRef, false)
 const BAR_KEY = 'rw-status'
 const SETTLE_STEP_MS = 25
 const SETTLE_BUDGET_MS = 400
-const PROGRESS_TICK_MS = 2000
+const PROGRESS_TICK_MS = 1000
 
 interface Config {
   auto: 'off' | 'level-a' | 'level-b'
@@ -96,8 +96,8 @@ async function route($: EngineInterface, text: string): Promise<string | null> {
     }
     if (isAutoExempt(text)) return null
     const tier: RewriteTier = config.auto === 'level-b' ? 'b' : 'a'
-    void startRewrite($, { text: text.trimEnd(), tier }, text)
-    return `Auto-rewriting the draft (rw${tier}) — it will return to the prompt box`
+    void startRewrite($, { text: text.trimEnd(), tier }, text, 'auto')
+    return `Auto-rewriting the draft (rw${tier}) and sending it`
   }
   const busy = await read($, isRewriting)
   if (parsed.tier === 'c') {
@@ -160,6 +160,7 @@ async function startRewrite(
   $: EngineInterface,
   draft: { text: string; tier: RewriteTier },
   raw: string,
+  via: 'marker' | 'auto' = 'marker',
 ): Promise<void> {
   const held = await $.state.get(isRewritingRef)
   if (held.value) return
@@ -179,7 +180,7 @@ async function startRewrite(
     $.ui.toast(`rw${draft.tier} · calling model · ${elapsedTick}s`, { place: 'bar', key: BAR_KEY })
   })
   try {
-    await runRewrite($, draft)
+    await runRewrite($, draft, via)
   } finally {
     watching = false
     controller = null
@@ -194,6 +195,7 @@ async function startRewrite(
 async function runRewrite(
   $: EngineInterface,
   draft: { text: string; tier: RewriteTier },
+  via: 'marker' | 'auto',
 ): Promise<void> {
   const masked = sanitize(draft.text)
   let prompt = masked.text
@@ -259,17 +261,37 @@ async function runRewrite(
   const noChange =
     isIdentical(draft.text, rewritten) || isPunctuationOnlyChange(draft.text, rewritten)
   const finalText = noChange ? draft.text : rewritten
-  $.ui.toast(`rw${draft.tier} · filling prompt box`, { place: 'bar', key: BAR_KEY })
+  $.ui.toast(
+    `rw${draft.tier} · ${via === 'auto' ? 'sending' : 'filling prompt box'}`,
+    { place: 'bar', key: BAR_KEY },
+  )
 
   const box = await $.prompt.read()
   if (dirty || (box.text !== '' && box.text !== activeRaw)) {
+    if (via === 'auto') {
+      // The person typed meanwhile: fall back to review instead of sending.
+      const filled = await $.prompt.fill({ text: finalText, mode: 'replace' })
+      if (!filled.isFilled) $.ui.toast('Prompt box busy, rewrite not filled')
+      return
+    }
     $.ui.toast('Draft changed, rewrite discarded')
     return
   }
-  const filled = await $.prompt.fill({ text: finalText, mode: 'replace' })
-  if (!filled.isFilled) {
-    $.ui.toast('Prompt box busy, rewrite not filled')
-    return
+
+  if (via === 'auto') {
+    await $.prompt.submit({ text: finalText, asUser: true })
+    // The drop put the raw draft back in the box; clear it so Enter does not
+    // resend the unrewritten text.
+    const boxNow = await $.prompt.read()
+    if (boxNow.text === activeRaw) {
+      await $.prompt.fill({ text: '', mode: 'replace' })
+    }
+  } else {
+    const filled = await $.prompt.fill({ text: finalText, mode: 'replace' })
+    if (!filled.isFilled) {
+      $.ui.toast('Prompt box busy, rewrite not filled')
+      return
+    }
   }
   if (noChange) {
     $.ui.toast('No rewrite needed, passed as-is')
@@ -280,7 +302,7 @@ async function runRewrite(
   const assumptions = finalText.match(/（假定[：:]/g)?.length ?? 0
   if (assumptions > 0) {
     $.ui.toast(
-      `${assumptions} assumption(s) marked with （假定：…） — review them before sending`,
+      `${assumptions} assumption(s) marked with （假定：…） — review them`,
     )
   }
   await push($, {
