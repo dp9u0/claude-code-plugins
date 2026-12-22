@@ -9,6 +9,17 @@ allowed-tools: shell(git:*)
 
 Make Git commits that follow the [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/) specification. Get the type, the scope, and the summary from the diff.
 
+## WIP commits (explicit shortcut)
+
+When the user explicitly asks for a WIP or temporary commit ("wip 提交""先存一下""随便提交一下"), skip the Conventional Commits workflow entirely and snapshot the current work:
+
+1. Run the in-progress checks from step 3 below (`MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, unmerged files) — stop on any of them, same as the normal flow.
+2. Stage everything, untracked files included: `git add -A`.
+3. Commit with `wip: <one-line summary of the changes>` — or plain `wip` when the user gave no hint. No type table, no repository rules, no logical splitting, no body.
+4. Mention that the wip commit can be squashed into a proper conventional commit later with the git-tidy skill.
+
+Everything else in this skill (message format, types, repository rules, splitting) applies only to regular commits.
+
 ## Message Format
 
 ```text
