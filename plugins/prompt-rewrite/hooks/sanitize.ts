@@ -14,18 +14,10 @@ const BUILTIN: RegExp[] = [
  * the model. Placeholders are kept in the filled-back draft; the mapping
  * never leaves this session's memory.
  */
-export function sanitize(text: string, extraPatterns: readonly string[] = []): Masked {
+export function sanitize(text: string): Masked {
   const secrets: string[] = []
-  const patterns = [...BUILTIN]
-  for (const source of extraPatterns) {
-    try {
-      patterns.push(new RegExp(source, 'gu'))
-    } catch {
-      // An invalid user pattern is skipped, not fatal.
-    }
-  }
   let out = text
-  for (const pattern of patterns) {
+  for (const pattern of BUILTIN) {
     out = out.replace(pattern, match => {
       if (match.includes('<<SECRET_')) return match
       secrets.push(match)

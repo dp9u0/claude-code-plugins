@@ -25,7 +25,6 @@ interface Config {
   auto: 'off' | 'level-a' | 'level-b'
   style: Style
   timeoutMs: number
-  sensitivePatterns: string
 }
 
 const REWRITE_MODEL = 'haiku'
@@ -43,7 +42,6 @@ let config: Config = {
   auto: 'off',
   style: 'clear',
   timeoutMs: 90000,
-  sensitivePatterns: '',
 }
 
 export const register: Register = (on, options) => {
@@ -197,7 +195,7 @@ async function runRewrite(
   $: EngineInterface,
   draft: { text: string; tier: RewriteTier },
 ): Promise<void> {
-  const masked = sanitize(draft.text, parsePatterns(config.sensitivePatterns))
+  const masked = sanitize(draft.text)
   let prompt = masked.text
   const systemBlocks: ModelTextBlock[] = [
     { text: makeSystemPrompt(draft.tier, config.style), cache: true },
@@ -329,9 +327,3 @@ async function waitForSettle($: EngineInterface, raw: string): Promise<boolean> 
   return box.text === '' || box.text === raw
 }
 
-function parsePatterns(raw: string): string[] {
-  return raw
-    .split(/[\n,]+/)
-    .map(source => source.trim())
-    .filter(Boolean)
-}

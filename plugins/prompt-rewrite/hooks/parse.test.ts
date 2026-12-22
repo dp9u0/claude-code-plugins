@@ -72,21 +72,14 @@ test('auto exemption rules', () => {
 })
 
 test('sanitize masks builtin secrets and keeps placeholders', () => {
-  const masked = sanitize('key 是 sk-abcdefghijklmnop1234，header: Bearer abcdefghijklmnopqrst', [])
+  const masked = sanitize('key 是 sk-abcdefghijklmnop1234，header: Bearer abcdefghijklmnopqrst')
   expect(masked.secrets.length).toBe(2)
   expect(masked.text).toContain('<<SECRET_1>>')
   expect(masked.text).toContain('<<SECRET_2>>')
   expect(masked.text).not.toContain('sk-abcdefghijklmnop1234')
 
-  const again = sanitize(masked.text, [])
+  const again = sanitize(masked.text)
   expect(again.secrets.length).toBe(0)
-})
-
-test('sanitize honors extra patterns and skips invalid ones', () => {
-  const masked = sanitize('内部代号 zzb-777，token: abcdefghijklmnop', ['zzb-\\d+', '([bad'])
-  expect(masked.text).toContain('<<SECRET_')
-  expect(masked.text).not.toContain('zzb-777')
-  expect(masked.text).not.toContain('abcdefghijklmnop')
 })
 
 test('F06/F07 checks', () => {
